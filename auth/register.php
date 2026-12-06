@@ -120,9 +120,8 @@ function tb_old($key, $old) {
     <style>
       body { min-height: 100vh; display: grid; place-items: center; padding: 2rem 1rem; }
       #tutorFields, #tuteeFields, #commonFields, #submitButton { display: none; }
-      #commonFields.is-open, #tutorFields.is-open, #tuteeFields.is-open, #submitButton.is-open { display: contents; }
-      #submitButton.is-open { display: block; grid-column: 1 / -1; margin-top: 0.35rem; }
-      .tb-form-grid { margin-top: 0.25rem; }
+      #commonFields.is-open, #tutorFields.is-open, #tuteeFields.is-open { display: grid; margin-top: 0.75rem; }
+      #submitButton.is-open { display: block; margin-top: 1rem; }
       .tb-btn-primary { width: 100%; }
     </style>
 </head>
