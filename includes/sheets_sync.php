@@ -29,6 +29,27 @@ function tb_sheets_normalize_webhook_url($url) {
     return rtrim($url, '/');
 }
 
+function tb_sheets_curl_get($url) {
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_HTTPGET, true);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_HEADER, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 45);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 12);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+    curl_setopt($ch, CURLOPT_MAXREDIRS, 3);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+    $raw = curl_exec($ch);
+    $errno = curl_errno($ch);
+    $err = curl_error($ch);
+    $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $headerSize = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    curl_close($ch);
+
+    $body = ($raw !== false && $headerSize > 0) ? substr($raw, $headerSize) : (is_string($raw) ? $raw : '');
+    return array($errno, $err, $http, $body);
+}
+
 function tb_sheets_curl_post($url, $json) {
     $ch = curl_init($url);
     curl_setopt($ch, CURLOPT_POST, true);
@@ -40,6 +61,7 @@ function tb_sheets_curl_post($url, $json) {
     curl_setopt($ch, CURLOPT_HEADER, true);
     curl_setopt($ch, CURLOPT_TIMEOUT, 45);
     curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 12);
+    // Never auto-follow: Apps Script 302s to /echo which only accepts GET
     curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
     $raw = curl_exec($ch);
@@ -52,10 +74,11 @@ function tb_sheets_curl_post($url, $json) {
     $headers = ($raw !== false && $headerSize > 0) ? substr($raw, 0, $headerSize) : '';
     $body = ($raw !== false && $headerSize > 0) ? substr($raw, $headerSize) : (is_string($raw) ? $raw : '');
 
-    // Manually follow one redirect while keeping POST (Apps Script often 302s)
+    // Apps Script returns 302 → googleusercontent /echo with the real response body.
+    // Must GET that Location (POST would be HTTP 405).
     if ($errno === 0 && $http >= 300 && $http < 400 && preg_match('/^Location:\s*(.+)$/mi', $headers, $m)) {
         $redirect = trim($m[1]);
-        return tb_sheets_curl_post($redirect, $json);
+        return tb_sheets_curl_get($redirect);
     }
 
     return array($errno, $err, $http, $body);
