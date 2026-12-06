@@ -1,0 +1,475 @@
+<?php
+session_start();
+include("../config/db.php");
+
+// Security check
+if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'tutor') {
+    header("Location: ../auth/login.php");
+    exit();
+}
+
+$user_id = (int)$_SESSION['user_id'];
+
+/* =========================
+   UPDATE PROFILE IMAGE
+========================= */
+$uploadDir = "../uploads/profile/";
+if (!is_dir($uploadDir)) mkdir($uploadDir, 0777, true);
+
+if (isset($_POST['upload_photo']) && isset($_FILES['profile_image'])) {
+    if ($_FILES['profile_image']['error'] === 0) {
+        $ext = pathinfo($_FILES['profile_image']['name'], PATHINFO_EXTENSION);
+        $newName = "tutor_" . $user_id . "_" . time() . "." . $ext;
+        $path = $uploadDir . $newName;
+        if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $path)) {
+            $stmt = $conn->prepare("UPDATE users SET profile_image=? WHERE user_id=?");
+            $stmt->bind_param("si", $newName, $user_id);
+            $stmt->execute();
+            $stmt->close();
+            header("Location: tutor_profile.php?success=photo");
+            exit();
+        }
+    }
+}
+
+/* =========================
+   SUBMIT EXAM RESULT
+========================= */
+if (isset($_POST['submit_exam_result'])) {
+    $tutor_id   = $user_id;
+    $subject    = trim($_POST['subject']);
+    $exam_name  = trim($_POST['exam_name']);
+    $exam_date  = $_POST['exam_date'];
+    $pre_grade  = trim($_POST['pre_grade']);
+    $post_grade = trim($_POST['post_grade']);
+
+    $progStmt = $conn->prepare("SELECT program FROM users WHERE user_id=?");
+    $progStmt->bind_param("i", $tutor_id);
+    $progStmt->execute();
+    $progStmt->bind_result($program_val);
+    $progStmt->fetch();
+    $progStmt->close();
+
+    $total_hours = 0.0;
+    $sessionsStmt = $conn->prepare("SELECT start_time, end_time FROM tutor_sessions WHERE tutor_id = ? AND subject = ? AND status = 'completed' AND session_date <= ?");
+    $sessionsStmt->bind_param("iss", $tutor_id, $subject, $exam_date);
+    $sessionsStmt->execute();
+    $sessionsStmt->bind_result($st, $et);
+    while ($sessionsStmt->fetch()) {
+        if ($st && $et) {
+            $total_hours += (strtotime($et) - strtotime($st)) / 3600;
+        }
+    }
+    $sessionsStmt->close();
+
+    $insertStmt = $conn->prepare("INSERT INTO tutor_exam_results (tutor_id, subject, program, exam_name, pre_grade, post_grade, total_hours_upto_exam, exam_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $insertStmt->bind_param("isssssds", $tutor_id, $subject, $program_val, $exam_name, $pre_grade, $post_grade, $total_hours, $exam_date);
+    $insertStmt->execute();
+    $insertStmt->close();
+    
+    header("Location: tutor_profile.php?success=result");
+    exit();
+}
+
+/* =========================
+   FETCH DATA
+========================= */
+$stmt = $conn->prepare("SELECT full_name, gender, email, phone, program, semester, profile_image FROM users WHERE user_id=?");
+$stmt->bind_param("i", $user_id);
+$stmt->execute();
+$stmt->bind_result($full_name, $gender, $email, $phone, $program, $semester, $profile_image);
+$stmt->fetch();
+$stmt->close();
+
+$details = $conn->prepare("SELECT referee, results FROM tutor_details WHERE user_id=?");
+$details->bind_param("i", $user_id);
+$details->execute();
+$details->bind_result($referee, $result_pre);
+$details->fetch();
+$details->close();
+
+/* =========================
+   AVAILABILITY & DATES LOGIC
+========================= */
+$today = new DateTime();
+$today->modify('monday this week');
+$current_week_start = $today->format('Y-m-d');
+
+// Create a mapping of Day Name -> Actual Date
+$day_dates = array();
+$clone_date = clone $today;
+$days = array('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday');
+
+foreach($days as $day) {
+    $day_dates[$day] = $clone_date->format('d M'); // e.g. "16 Mar"
+    $clone_date->modify('+1 day');
+}
+
+$availability = array();
+$res = $conn->prepare("SELECT day_of_week, time_slot FROM availability WHERE user_id=? AND role='tutor' AND week_start=?");
+$res->bind_param("is", $user_id, $current_week_start);
+$res->execute();
+$res->bind_result($day, $time);
+while ($res->fetch()) { $availability[$day][] = $time; }
+$res->close();
+
+$profileImg = $profile_image ? "../uploads/profile/".$profile_image : "../assets/default_profile.png";
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Profile Settings | TutorBuddy</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #0062ff; --primary-light: #e5f0ff; --primary-dark: #004acc;
+            --surface: #ffffff; --background: #f4f7f9; --text-main: #0f172a;
+            --text-muted: #64748b; --border: #e2e8f0;
+            --sidebar-bg: linear-gradient(180deg, #0a192f 0%, #002b5e 100%);
+            --success: #10b981; --warning: #f59e0b;
+            --shadow-sm: 0 4px 6px -1px rgba(0,0,0,0.05);
+            --shadow-md: 0 10px 15px -3px rgba(0,0,0,0.05);
+            --shadow-lg: 0 20px 25px -5px rgba(0,0,0,0.1);
+        }
+
+        * { box-sizing: border-box; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); margin: 0; padding: 0; }
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: var(--background); color: var(--text-main); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+        .layout { display: flex; min-height: 100vh; }
+
+        /* --- SIDEBAR --- */
+        .sidebar { width: 280px; background: var(--sidebar-bg); color: #fff; display: flex; flex-direction: column; padding: 32px 20px; position: fixed; height: 100vh; z-index: 1000; border-right: 1px solid rgba(255,255,255,0.05); }
+        .sidebar.collapsed { width: 88px; padding: 32px 16px; }
+        .nav-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 40px; padding: 0 10px; }
+        .nav-brand { font-size: 1.4rem; font-weight: 800; white-space: nowrap; overflow: hidden; letter-spacing: -0.02em; }
+        .nav-brand span { color: #66a3ff; }
+        .sidebar.collapsed .nav-brand { opacity: 0; width: 0; }
+        .toggle-btn { background: rgba(255,255,255,0.1); border: none; color: #fff; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+        .toggle-btn:hover { background: var(--primary); transform: scale(1.05); }
+        .nav-menu { flex: 1; }
+        .nav-item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; color: #94a3b8; text-decoration: none; border-radius: 14px; font-size: 0.9rem; font-weight: 600; margin-bottom: 6px; }
+        .nav-item i { min-width: 22px; font-size: 1.1rem; text-align: center; }
+        .sidebar.collapsed .nav-item span { display: none; }
+        .nav-item:hover { color: #fff; background: rgba(255,255,255,0.08); transform: translateX(5px); }
+        .nav-item.active { background: var(--primary); color: #fff; box-shadow: 0 4px 12px rgba(0, 98, 255, 0.3); }
+        .nav-footer { border-top: 1px solid rgba(255,255,255,0.1); padding-top: 20px; margin-top: auto; }
+
+        /* --- MAIN CONTENT --- */
+        .main-content { flex: 1; padding: 40px 5%; margin-left: 280px; width: 100%; position: relative;}
+        .layout.sidebar-collapsed .main-content { margin-left: 88px; }
+
+        .header-section { margin-bottom: 32px; }
+        .header-section h1 { font-size: 2.2rem; font-weight: 800; color: var(--text-main); letter-spacing: -0.02em; }
+        .header-section p { color: var(--text-muted); font-size: 1.05rem; font-weight: 500; margin-top: 4px; }
+
+        /* --- HERO BANNER --- */
+        .hero-banner {
+            position: relative; 
+            background-image: linear-gradient(135deg, rgba(10, 25, 47, 0.85) 0%, rgba(0, 98, 255, 0.75) 100%), 
+                              url('https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=2000&q=80');
+            background-size: cover; background-position: center; background-repeat: no-repeat;
+            color: white; padding: 60px 40px; border-radius: 28px; margin-bottom: 40px; box-shadow: var(--shadow-lg); overflow: hidden; 
+            display: flex; flex-direction: column; align-items: center; text-align: center;
+        }
+        .hero-icon { width: 60px; height: 60px; background: rgba(255, 255, 255, 0.2); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.4); border-radius: 18px; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; color: #fff; margin-bottom: 20px; z-index: 1; }
+        .hero-banner h2 { font-size: 1.8rem; font-weight: 800; margin-bottom: 12px; letter-spacing: -0.01em; position: relative; z-index: 1;}
+        .hero-banner p { color: #e2e8f0; font-size: 1.05rem; font-weight: 500; max-width: 600px; margin: 0 auto; line-height: 1.6; position: relative; z-index: 1;}
+
+        /* TOAST ALERT */
+        .alert-toast { position: fixed; top: 30px; right: 30px; z-index: 9999; background: var(--success); color: white; padding: 16px 24px; border-radius: 16px; box-shadow: 0 10px 25px rgba(16, 185, 129, 0.3); display: flex; align-items: center; gap: 14px; font-weight: 700; animation: slideInRight 0.5s forwards, fadeOut 0.5s ease-in 4.5s forwards; }
+        @keyframes slideInRight { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes fadeOut { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-20px); visibility: hidden; } }
+
+        /* --- PROFILE GRID --- */
+        .profile-container { display: grid; grid-template-columns: 340px 1fr; gap: 30px; align-items: stretch; }
+
+        /* IDENTITY CARD */
+        .card-identity { background: var(--surface); height: 100%; display: flex; flex-direction: column; border-radius: 28px; padding: 40px 24px; text-align: center; border: 1px solid var(--border); box-shadow: var(--shadow-md); position: relative; overflow: hidden; }
+        .card-identity::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 120px; background: linear-gradient(135deg, var(--primary-light), #fff); z-index: 0; border-bottom: 1px dashed var(--border);}
+        
+        .avatar-container { position: relative; width: 160px; height: 160px; margin: 0 auto 20px; z-index: 1; }
+        .avatar-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 6px solid var(--surface); box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
+        .cam-btn { position: absolute; bottom: 5px; right: 5px; background: var(--primary); color: white; width: 42px; height: 42px; border-radius: 50%; border: 3px solid var(--surface); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 4px 10px rgba(0, 98, 255, 0.3); transition: 0.3s; }
+        .cam-btn:hover { background: #000; transform: scale(1.1); }
+
+        .card-identity h2 { position: relative; z-index: 1; margin:0; font-size:1.5rem; font-weight: 800; color:var(--text-main); letter-spacing: -0.02em; }
+        .card-identity p { position: relative; z-index: 1; color:var(--primary); font-size:0.85rem; font-weight:700; margin-top:5px; text-transform: uppercase; letter-spacing: 1px;}
+        
+        .stat-bento { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: auto; padding-top: 30px; position: relative; z-index: 1;}
+        .stat-box { background: var(--background); padding: 15px; border-radius: 20px; border: 1px dashed #cbd5e1; }
+        .stat-box small { display: block; font-size: 0.65rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 5px; }
+        .stat-box b { font-size: 1.2rem; color: var(--text-main); font-weight: 900;}
+
+        /* INFO CARD (BENTO) */
+        .card-info { background: var(--surface); height: 100%; display: flex; flex-direction: column; border-radius: 28px; padding: 40px; border: 1px solid var(--border); box-shadow: var(--shadow-md); }
+        .card-title { font-size: 1.4rem; font-weight: 800; color: var(--text-main); margin-bottom: 25px; display: flex; align-items: center; gap: 12px; }
+        .card-title i { background: var(--primary-light); color: var(--primary); padding: 10px; border-radius: 12px; font-size: 1.1rem; }
+
+        .grid-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; flex: 1;}
+        .info-group { display: flex; align-items: center; gap: 15px; padding: 20px; background: var(--background); border-radius: 20px; border: 1px solid var(--border); transition: 0.3s; }
+        .info-group:hover { transform: translateY(-3px); box-shadow: var(--shadow-sm); border-color: var(--primary-light); background: #fff;}
+        
+        .info-icon { width: 45px; height: 45px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; flex-shrink: 0; }
+        .icon-name { background: #e0e7ff; color: #059669; }
+        .icon-email { background: #e0f2fe; color: #0284c7; }
+        .icon-prog { background: #fae8ff; color: #7e22ce; }
+        .icon-phone { background: #ffedd5; color: #ea580c; }
+        .icon-ref { background: #fef3c7; color: #d97706; }
+        .icon-gender { background: #fce7f3; color: #c026d3; }
+
+        .info-text label { display: block; font-size: 0.7rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+        .info-text p { margin: 0; font-weight: 700; color: var(--text-main); font-size: 0.95rem; word-break: break-word;}
+
+        /* --- PERFORMANCE & AVAILABILITY --- */
+        .performance-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px; align-items: stretch;}
+        
+        /* EXAM FORM (DARK UI) */
+        .card-action { background: #0f172a; height: 100%; display: flex; flex-direction: column; border-radius: 28px; padding: 40px; color: #fff; box-shadow: var(--shadow-lg); position: relative; overflow: hidden;}
+        .card-action::before { content: ''; position: absolute; top: -50px; right: -50px; width: 150px; height: 150px; background: var(--primary); border-radius: 50%; filter: blur(50px); opacity: 0.4; pointer-events: none;}
+        .card-action h3 { margin: 0 0 25px; font-weight: 800; font-size: 1.4rem; display: flex; align-items: center; gap: 12px; position: relative; z-index: 1;}
+        .card-action h3 i { color: var(--warning); background: rgba(245, 158, 11, 0.1); padding: 10px; border-radius: 12px; font-size: 1.1rem; }
+
+        .card-action form { display: flex; flex-direction: column; flex: 1; position: relative; z-index: 1; }
+        .exam-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 35px; } /* Added margin-bottom to push button down */
+        .exam-form-grid label { font-size: 0.75rem; font-weight: 800; color: #94a3b8; display: block; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;}
+        
+        .exam-form-grid select, .exam-form-grid input { 
+            width: 100%; padding: 14px 16px; border-radius: 14px; 
+            border: 1px solid rgba(255,255,255,0.1); 
+            background: rgba(255,255,255,0.05); 
+            color: #ffffff; font-family: inherit; font-size: 0.9rem; font-weight: 600; outline: none; transition: 0.3s;
+        }
+        .exam-form-grid select:focus, .exam-form-grid input:focus { border-color: var(--primary); background: rgba(255,255,255,0.1); box-shadow: 0 0 0 4px rgba(0, 98, 255, 0.2); }
+        .exam-form-grid select option { background-color: #1e293b; color: #ffffff; }
+        .exam-form-grid input::-webkit-calendar-picker-indicator { filter: invert(1); cursor: pointer; }
+
+        .full-row { grid-column: span 2; }
+        .btn-save-result { 
+            width: 100%; padding: 16px; border-radius: 14px; border: none; 
+            background: var(--primary); color: #fff; font-weight: 800; font-size: 0.95rem; margin-top: auto; 
+            cursor: pointer; transition: 0.3s; box-shadow: 0 8px 20px rgba(0, 98, 255, 0.3);
+        }
+        .btn-save-result:hover { background: var(--primary-dark); transform: translateY(-2px); }
+
+        /* AVAILABILITY CARD */
+        .card-availability { background: #fff; height: 100%; display: flex; flex-direction: column; border-radius: 28px; padding: 40px; border: 1px solid var(--border); box-shadow: var(--shadow-md); }
+        .av-row { display: flex; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px dashed var(--border); }
+        .av-row:last-child { border-bottom: none; }
+        
+        .day-label-group { display: flex; flex-direction: column; min-width: 90px; }
+        .day-label { font-weight: 800; color: var(--text-main); font-size: 0.95rem; }
+        .date-label { font-size: 0.7rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; margin-top: 2px;}
+        
+        .slots-container { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; flex: 1;}
+        .slot-pill { background: var(--primary-light); color: var(--primary-dark); padding: 6px 14px; border-radius: 10px; font-size: 0.8rem; font-weight: 800; border: 1px solid rgba(0, 98, 255, 0.1); }
+
+        @media (max-width: 1100px) {
+            .profile-container, .performance-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<?php if(isset($_GET['success'])): ?>
+    <div class="alert-toast" id="autoAlert">
+        <i class="fa-solid fa-circle-check"></i>
+        <span><?php echo $_GET['success'] == 'photo' ? 'Profile photo updated successfully!' : 'Exam milestone successfully recorded!'; ?></span>
+    </div>
+<?php endif; ?>
+
+<div class="layout" id="layout">
+    <aside class="sidebar" id="sidebar">
+        <div class="nav-header">
+            <div class="nav-brand">Tutor<span>Buddy</span></div>
+            <button class="toggle-btn" onclick="toggleSidebar()"><i class="fa-solid fa-bars-staggered" id="toggleIcon"></i></button>
+        </div>
+        <nav class="nav-menu">
+            <a href="tutor_dashboard.php" class="nav-item"><i class="fa-solid fa-house"></i> <span>Dashboard</span></a>
+            <a href="tutor_guidelines.php" class="nav-item"><i class="fa-solid fa-book-open"></i> <span>Guidelines</span></a>
+            <a href="tutor_availability.php" class="nav-item"><i class="fa-solid fa-clock"></i> <span>Availability</span></a>
+            <a href="connect.php" class="nav-item"><i class="fa-solid fa-user-plus"></i> <span>Find Tutees</span></a>
+            <a href="tutor_my_schedule.php" class="nav-item"><i class="fa-solid fa-calendar-check"></i> <span>My Schedule</span></a>
+            <a href="tutor_requests.php" class="nav-item"><i class="fa-solid fa-message"></i> <span>Requests</span></a>
+            <a href="tutor_evaluation.php" class="nav-item"><i class="fa-solid fa-star"></i> <span>Evaluation</span></a>
+            <a href="tutor_rewards.php" class="nav-item"><i class="fa-solid fa-award"></i> <span>Rewards</span></a>
+            <a href="tutor_stats.php" class="nav-item"><i class="fa-solid fa-chart-line"></i> <span>My Stats</span></a>
+        </nav>
+        <div class="nav-footer">
+            <a href="tutor_profile.php" class="nav-item active"><i class="fa-solid fa-user-circle"></i> <span>Profile Settings</span></a>
+            <a href="../auth/logout.php" class="nav-item" style="color: #fda4af;"><i class="fa-solid fa-door-open"></i> <span>Logout</span></a>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        
+        <div class="header-section">
+            <h1>Profile & Settings</h1>
+            <p>Manage your professional identity, academic records, and teaching availability.</p>
+        </div>
+
+        <section class="hero-banner">
+            <div class="hero-icon"><i class="fa-solid fa-id-badge"></i></div>
+            <h2>Your Digital Portfolio</h2>
+            <p>Keep your academic information up to date to ensure tutees know your exact qualifications and strengths.</p>
+        </section>
+
+        <div class="profile-container">
+            <div class="card-identity">
+                <form method="post" enctype="multipart/form-data" id="photoForm">
+                    <div class="avatar-container">
+                        <img src="<?php echo $profileImg; ?>" class="avatar-img">
+                        <label class="cam-btn" title="Update Profile Picture">
+                            <i class="fa-solid fa-camera"></i>
+                            <input type="file" name="profile_image" style="display:none" accept="image/*" onchange="document.getElementById('photoForm').submit();">
+                            <input type="hidden" name="upload_photo" value="1">
+                        </label>
+                    </div>
+                </form>
+                <h2><?php echo htmlspecialchars($full_name); ?></h2>
+                <p><i class="fa-solid fa-circle-check" style="margin-right:4px;"></i> Certified Peer Mentor</p>
+                
+                <div class="stat-bento">
+                    <div class="stat-box">
+                        <small>Current Semester</small>
+                        <b><?php echo htmlspecialchars($semester); ?></b>
+                    </div>
+                    <div class="stat-box">
+                        <small>Academic Standing</small>
+                        <b><?php echo htmlspecialchars($result_pre); ?></b>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-info">
+                <h3 class="card-title"><i class="fa-solid fa-address-card"></i> Personal Information</h3>
+                <div class="grid-info">
+                    <div class="info-group">
+                        <div class="info-icon icon-name"><i class="fa-solid fa-user"></i></div>
+                        <div class="info-text"><label>Full Name</label><p><?php echo htmlspecialchars($full_name); ?></p></div>
+                    </div>
+                    <div class="info-group">
+                        <div class="info-icon icon-email"><i class="fa-solid fa-envelope"></i></div>
+                        <div class="info-text"><label>Email Address</label><p><?php echo htmlspecialchars($email); ?></p></div>
+                    </div>
+                    <div class="info-group">
+                        <div class="info-icon icon-prog"><i class="fa-solid fa-graduation-cap"></i></div>
+                        <div class="info-text"><label>Degree Program</label><p><?php echo htmlspecialchars($program); ?></p></div>
+                    </div>
+                    <div class="info-group">
+                        <div class="info-icon icon-phone"><i class="fa-solid fa-phone"></i></div>
+                        <div class="info-text"><label>Contact Number</label><p><?php echo htmlspecialchars($phone); ?></p></div>
+                    </div>
+                    <div class="info-group">
+                        <div class="info-icon icon-ref"><i class="fa-solid fa-chalkboard-user"></i></div>
+                        <div class="info-text"><label>Recommending Lecturer</label><p><?php echo htmlspecialchars($referee); ?></p></div>
+                    </div>
+                    <div class="info-group">
+                        <div class="info-icon icon-gender"><i class="fa-solid fa-venus-mars"></i></div>
+                        <div class="info-text"><label>Gender</label><p><?php echo htmlspecialchars($gender); ?></p></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="performance-grid">
+            <div class="card-action">
+                <h3><i class="fa-solid fa-file-contract"></i> Record Latest Exam Result</h3>
+                <form method="post">
+                    <div class="exam-form-grid">
+                        <div class="full-row">
+                            <label>Mentorship Subject</label>
+                            <select name="subject" required>
+                                <option value="" disabled selected>Select Subject...</option>
+                                <?php
+                                $res = $conn->prepare("SELECT DISTINCT subject FROM tutor_sessions WHERE tutor_id=?");
+                                $res->bind_param("i", $user_id);
+                                $res->execute();
+                                $res->bind_result($sub);
+                                while($res->fetch()) echo "<option value='".htmlspecialchars($sub)."'>".htmlspecialchars($sub)."</option>";
+                                $res->close();
+                                ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label>Assessment Title</label>
+                            <input type="text" name="exam_name" placeholder="e.g. Midterm 1" required>
+                        </div>
+                        <div>
+                            <label>Date of Assessment</label>
+                            <input type="date" name="exam_date" required>
+                        </div>
+                        <div>
+                            <label>Initial Grade (Before)</label>
+                            <select name="pre_grade" required>
+                                <option value="" disabled selected>Select Grade...</option>
+                                <?php $gs = array('A+','A','B+','B','C+','C','D+','D','F'); foreach($gs as $g) echo "<option value='$g'>$g</option>"; ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label>Final Grade (After)</label>
+                            <select name="post_grade" required>
+                                <option value="" disabled selected>Select Grade...</option>
+                                <?php foreach($gs as $g) echo "<option value='$g'>$g</option>"; ?>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="submit" name="submit_exam_result" class="btn-save-result"><i class="fa-solid fa-upload" style="margin-right:8px;"></i> Submit Official Result</button>
+                </form>
+            </div>
+
+            <div class="card-availability">
+                <div class="card-title" style="margin-bottom: 5px;"><i class="fa-solid fa-calendar-week"></i> Weekly Roster</div>
+                <p style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; margin-bottom: 25px; border-bottom: 2px dashed var(--border); padding-bottom: 15px;">Showing schedule for week of <?php echo date("d M Y", strtotime($current_week_start)); ?></p>
+                
+                <div style="flex:1;">
+                    <?php if(!empty($availability)): ?>
+                        <?php foreach($availability as $day_name => $slots): ?>
+                            <div class="av-row">
+                                <div class="day-label-group">
+                                    <span class="day-label"><?php echo $day_name; ?></span>
+                                    <span class="date-label"><?php echo isset($day_dates[$day_name]) ? $day_dates[$day_name] : ''; ?></span>
+                                </div>
+                                <div class="slots-container">
+                                    <?php foreach($slots as $slot) echo "<span class='slot-pill'><i class='fa-regular fa-clock' style='margin-right:4px; opacity:0.7;'></i>$slot</span>"; ?>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <div style="text-align:center; padding: 40px 20px;">
+                            <i class="fa-solid fa-calendar-xmark" style="font-size: 3rem; color: var(--primary); opacity: 0.2; margin-bottom: 15px;"></i>
+                            <h4 style="font-weight: 800; color: var(--text-main); margin-bottom: 5px;">No Slots Configured</h4>
+                            <p style="color: var(--text-muted); font-size: 0.9rem;">Set your teaching hours in the Availability tab.</p>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => { 
+    if (document.getElementById('autoAlert')) {
+        setTimeout(() => document.getElementById('autoAlert').remove(), 4500); 
+    }
+});
+
+function toggleSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const layout = document.getElementById('layout');
+    const icon = document.getElementById('toggleIcon');
+    
+    sidebar.classList.toggle('collapsed');
+    layout.classList.toggle('sidebar-collapsed');
+    
+    if (sidebar.classList.contains('collapsed')) {
+        icon.classList.replace('fa-bars-staggered', 'fa-chevron-right');
+    } else {
+        icon.classList.replace('fa-chevron-right', 'fa-bars-staggered');
+    }
+}
+</script>
+</body>
+</html>

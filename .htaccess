@@ -1,0 +1,21 @@
+# TutorBuddy security defaults (Apache)
+
+Options -Indexes
+
+# Block secrets and dumps from the browser
+<FilesMatch "(?i)^\.(env|git|htaccess|htpasswd)">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Deny direct web access to config, scripts, sql, and env files
+  RewriteRule ^(config|scripts|sql|vendor)/ - [F,L]
+  RewriteRule \.(env|sql|md|gs|log|bak)$ - [F,L]
+</IfModule>
+
+# Prevent PHP execution inside uploads
+<IfModule mod_rewrite.c>
+  RewriteRule ^uploads/.*\.(?i:php|phtml|php3|php4|php5|phar)$ - [F,L]
+</IfModule>
