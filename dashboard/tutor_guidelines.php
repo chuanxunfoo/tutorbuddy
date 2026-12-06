@@ -232,7 +232,7 @@ $tutor_id = (int)$_SESSION['tutor_id'];
         <section class="hero-banner">
             <div class="hero-icon"><i class="fa-solid fa-lightbulb"></i></div>
             <h2>Be a Tutor Who Inspires</h2>
-            <p>Your professionalism, responsibility, and attitude directly impact your tutee¡¯s success.</p>
+            <p>Your professionalism, responsibility, and attitude directly impact your tutee's success.</p>
         </section>
 
         <div class="guidelines-grid">
@@ -257,7 +257,7 @@ $tutor_id = (int)$_SESSION['tutor_id'];
             <div class="guide-card">
                 <div class="icon-box icon-rose"><i class="fa-solid fa-person-chalkboard"></i></div>
                 <h3>4. Seek Guidance</h3>
-                <p>Consult your subject lecturer if you are not sure how to answer your tutee¡¯s questions.</p>
+                <p>Consult your subject lecturer if you are not sure how to answer your tutee's questions.</p>
             </div>
 
             <div class="guide-card">

@@ -320,13 +320,14 @@ h1, h2, h3, .tb-display {
 }
 .sidebar,
 .sidebar * {
-  color: rgba(255, 255, 255, 0.88) !important;
+  color: rgba(255, 255, 255, 0.92) !important;
 }
 .sidebar .logo,
 .sidebar .brand,
 .sidebar h2,
 .sidebar .logo-text,
-.sidebar .brand-text {
+.sidebar .brand-text,
+.sidebar .nav-brand {
   font-family: var(--tb-display) !important;
   letter-spacing: -0.02em;
   color: #ffffff !important;
@@ -335,11 +336,11 @@ h1, h2, h3, .tb-display {
 .sidebar .nav-item:hover,
 .sidebar .nav-item.active {
   color: #ffffff !important;
-  background: rgba(255, 255, 255, 0.1) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
 }
 .sidebar .nav-item.active,
 .sidebar a.active {
-  background: rgba(125, 211, 199, 0.18) !important;
+  background: rgba(125, 211, 199, 0.22) !important;
   color: #ffffff !important;
 }
 .main-content, .content, .dashboard-content {
@@ -352,10 +353,63 @@ h1, h2, h3, .tb-display {
 }
 .main-content p, .main-content label, .main-content small,
 .main-content .text-muted, .main-content .subtitle {
-  color: var(--tb-muted) !important;
+  color: #3f534c !important;
 }
+
+/* Hero banners: never inherit dark page text — was causing unreadable titles */
+.hero-banner {
+  position: relative !important;
+  isolation: isolate;
+  color: #ffffff !important;
+  background-color: #0f2f2b !important;
+  background-image:
+    linear-gradient(135deg, rgba(8, 24, 22, 0.92) 0%, rgba(15, 118, 110, 0.88) 100%) !important;
+  background-size: cover !important;
+  background-position: center !important;
+  box-shadow: 0 18px 40px rgba(18, 35, 31, 0.18) !important;
+  border: 1px solid rgba(255,255,255,0.08) !important;
+}
+.hero-banner::after {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+  background: linear-gradient(180deg, rgba(7, 20, 18, 0.35), rgba(7, 20, 18, 0.55)) !important;
+  z-index: 0 !important;
+  pointer-events: none !important;
+  font-size: 0 !important;
+  opacity: 1 !important;
+}
+.hero-banner > * {
+  position: relative;
+  z-index: 1;
+}
+.main-content .hero-banner,
+.main-content .hero-banner * {
+  color: #ffffff !important;
+}
+.main-content .hero-banner h1,
+.main-content .hero-banner h2,
+.main-content .hero-banner h3 {
+  color: #ffffff !important;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35);
+}
+.main-content .hero-banner p,
+.main-content .hero-banner small,
+.main-content .hero-banner span,
+.main-content .hero-banner .subtitle {
+  color: rgba(255, 255, 255, 0.92) !important;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.28);
+}
+.hero-banner .hero-icon {
+  background: rgba(255, 255, 255, 0.18) !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
 .stat-card, .card, .session-card, .request-card, .profile-card, .info-card,
-.card-info, .card-availability, .card-identity {
+.card-info, .card-availability, .card-identity, .guide-card,
+.scheduler-card, .week-nav, .notice-bar, .policy-notice {
   border-radius: 18px !important;
   border: 1px solid var(--tb-line) !important;
   box-shadow: var(--tb-shadow) !important;
@@ -363,8 +417,26 @@ h1, h2, h3, .tb-display {
   background: #fff !important;
   color: var(--tb-ink) !important;
 }
-.btn, button.btn-primary, .btn-primary, a.btn-primary {
+.guide-card h3, .guide-card p,
+.stat-card h2, .stat-card h3, .stat-card p,
+.session-card h3, .session-card p,
+.request-card h3, .request-card p {
+  color: inherit;
+}
+.guide-card h3 { color: var(--tb-ink) !important; }
+.guide-card p { color: #3f534c !important; }
+.policy-notice {
+  background: linear-gradient(to right, #fffbeb, #ffffff) !important;
+  border-color: #fde68a !important;
+  color: #7c2d12 !important;
+}
+.week-title, .week-btn, .notice-text, .time-label, .grid-label {
+  color: var(--tb-ink) !important;
+}
+.grid-label { color: #3f534c !important; }
+.btn, button.btn-primary, .btn-primary, a.btn-primary, .btn-finalize {
   border-radius: 999px !important;
+  color: #fff !important;
 }
 .badge, .status-badge, .pill {
   border-radius: 999px !important;
@@ -405,27 +477,48 @@ h1, h2, h3, .tb-display {
   filter: none !important;
 }
 
-/* Availability slots */
+/* Availability slots — keep selected state high-contrast */
 .scheduler-card, .slot, .time-slot-btn {
   border-radius: 12px !important;
 }
-.slot.active, .slot.selected, .time-slot.active {
+.slot {
+  background: #f8fafc !important;
+  border: 2px solid #d7e2dd !important;
+}
+.slot:hover:not(.disabled) {
   background: var(--tb-accent-soft) !important;
-  color: var(--tb-accent-deep) !important;
   border-color: var(--tb-accent) !important;
+}
+.slot.active, .slot.selected, .time-slot.active {
+  background: var(--tb-accent) !important;
+  color: #ffffff !important;
+  border-color: var(--tb-accent-deep) !important;
+  box-shadow: 0 8px 16px rgba(15, 118, 110, 0.28) !important;
+}
+.slot.active::after, .slot.selected::after {
+  color: #ffffff !important;
+  text-shadow: none !important;
+  font-family: "Font Awesome 6 Free" !important;
+  font-weight: 900 !important;
+}
+.slot.disabled {
+  background: #e8eeeb !important;
+  opacity: 0.55 !important;
 }
 
 /* Connect / booking clarity */
 .slot-chip, .time-slot, .avail-chip {
   border-radius: 999px !important;
   border: 1.5px solid var(--tb-line) !important;
+  background: #fff !important;
+  color: var(--tb-ink) !important;
   transition: background .2s ease, border-color .2s ease, color .2s ease !important;
 }
 .slot-chip:hover, .time-slot:hover, .avail-chip:hover,
 .slot-chip.active, .time-slot.selected, .avail-chip.active {
-  background: var(--tb-accent-soft) !important;
-  border-color: var(--tb-accent) !important;
-  color: var(--tb-accent-deep) !important;
+  background: var(--tb-accent) !important;
+  border-color: var(--tb-accent-deep) !important;
+  color: #ffffff !important;
 }
 
 /* ——— Shared forms (auth + dashboards) ——— */

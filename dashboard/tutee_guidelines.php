@@ -267,7 +267,7 @@ $tutee_id = (int)$_SESSION['user_id'];
             <div class="guide-card">
                 <div class="icon-box icon-purple"><i class="fa-solid fa-calendar-check"></i></div>
                 <h3>6. Allowed Timeframes</h3>
-                <p>Sessions are permitted only during regular academic hours: <strong>Monday¨CFriday, 8:30 AM ¨C 4:30 PM</strong>.</p>
+                <p>Sessions are permitted only during regular academic hours: <strong>Monday-Friday, 8:30 AM - 4:30 PM</strong>.</p>
             </div>
 
             <div class="guide-card">

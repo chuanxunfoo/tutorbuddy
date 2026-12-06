@@ -211,6 +211,7 @@ if ($res3) {
         <nav class="nav-menu">
             <a href="admin_dashboard.php" class="nav-item active"><i class="fa-solid fa-chart-pie"></i> <span>Dashboard</span></a>
             <a href="admin_users.php" class="nav-item"><i class="fa-solid fa-users"></i> <span>Manage Users</span></a>
+            <a href="admin_availability.php" class="nav-item"><i class="fa-solid fa-clock"></i> <span>Availability</span></a>
             <a href="admin_sessions.php" class="nav-item"><i class="fa-solid fa-calendar-check"></i> <span>Sessions</span></a>
             <a href="admin_reports.php" class="nav-item"><i class="fa-solid fa-file-lines"></i> <span>Reports</span></a>
             <a href="admin_results.php" class="nav-item"><i class="fa-solid fa-chart-line"></i> <span>Exam Results</span></a>
@@ -325,6 +326,10 @@ if ($res3) {
                         <?php if($pending_users > 0): ?>
                             <span style="margin-left:auto; background:var(--primary); color:white; padding:4px 12px; border-radius:100px; font-size:0.75rem; font-weight: 800;"><?php echo $pending_users; ?> New</span>
                         <?php endif; ?>
+                    </a>
+                    <a href="admin_availability.php" class="action-btn">
+                        <i class="fa-solid fa-clock"></i>
+                        Browse Weekly Availability
                     </a>
                     <a href="admin_sessions.php" class="action-btn">
                         <i class="fa-solid fa-calendar-days"></i>

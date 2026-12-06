@@ -290,17 +290,33 @@ $times = array(
         <section class="hero-banner">
             <div class="hero-icon"><i class="fa-regular fa-calendar-check"></i></div>
             <h2>Availability Manager</h2>
-            <p>Define your weekly tutoring windows. Your selected slots are instantly visible to tutees seeking guidance on the platform.</p>
+            <p>Past weeks are view-only. Current and future weeks can be edited in advance for planning.</p>
         </section>
 
-        <div class="week-nav">
+        <?php
+        $thisWeekMon = new DateTime('monday this week');
+        $plus1 = clone $thisWeekMon; $plus1->modify('+7 days');
+        $plus2 = clone $thisWeekMon; $plus2->modify('+14 days');
+        $plus3 = clone $thisWeekMon; $plus3->modify('+21 days');
+        ?>
+        <div class="week-nav" style="flex-wrap:wrap; gap:12px;">
             <a href="?week=<?php echo $prevWeek->format('Y-m-d'); ?>" class="week-btn"><i class="fa-solid fa-chevron-left"></i> Previous Week</a>
             <div class="week-title">
                 <i class="fa-solid fa-calendar-day"></i>
-                <?php echo $weekStart->format('d M'); ?> ¨C <?php echo $weekEnd->format('d M Y'); ?>
-                <?php if($isPastWeek): ?><span style="color: #ef4444; font-size: 0.75rem; margin-left: 10px; background: #fee2e2; padding: 4px 10px; border-radius: 100px;">READ ONLY</span><?php endif; ?>
+                <?php echo $weekStart->format('d M'); ?> - <?php echo $weekEnd->format('d M Y'); ?>
+                <?php if ($isPastWeek): ?>
+                    <span style="color:#b91c1c; font-size:0.75rem; margin-left:10px; background:#fee2e2; padding:4px 10px; border-radius:100px;">PAST - VIEW ONLY</span>
+                <?php elseif ($weekStart > $today): ?>
+                    <span style="color:#3730a3; font-size:0.75rem; margin-left:10px; background:#e0e7ff; padding:4px 10px; border-radius:100px;">FUTURE - EDITABLE</span>
+                <?php else: ?>
+                    <span style="color:#047857; font-size:0.75rem; margin-left:10px; background:#dcfce7; padding:4px 10px; border-radius:100px;">THIS WEEK</span>
+                <?php endif; ?>
             </div>
             <a href="?week=<?php echo $nextWeek->format('Y-m-d'); ?>" class="week-btn">Next Week <i class="fa-solid fa-chevron-right"></i></a>
+            <a href="?week=<?php echo $thisWeekMon->format('Y-m-d'); ?>" class="week-btn">This week</a>
+            <a href="?week=<?php echo $plus1->format('Y-m-d'); ?>" class="week-btn">+1 week</a>
+            <a href="?week=<?php echo $plus2->format('Y-m-d'); ?>" class="week-btn">+2 weeks</a>
+            <a href="?week=<?php echo $plus3->format('Y-m-d'); ?>" class="week-btn">+3 weeks</a>
         </div>
 
         <div class="scheduler-card">
@@ -328,10 +344,17 @@ $times = array(
 
         <div class="notice-bar">
             <div class="notice-text">
-                <i class="fa-solid fa-circle-check" style="color: var(--primary); font-size: 1.5rem;"></i>
-                Changes are synchronized automatically. Click empty slots to set your available timings.
+                <?php if ($isPastWeek): ?>
+                    <i class="fa-solid fa-lock" style="color:#b91c1c; font-size:1.5rem;"></i>
+                    This week has ended. You can review slots but cannot edit them.
+                <?php else: ?>
+                    <i class="fa-solid fa-circle-check" style="color: var(--primary); font-size: 1.5rem;"></i>
+                    Click slots to edit. Use Next Week / +1-+3 weeks to plan ahead. Changes save instantly.
+                <?php endif; ?>
             </div>
+            <?php if (!$isPastWeek): ?>
             <button class="btn-finalize" onclick="showConfirmation()">Confirm Selection</button>
+            <?php endif; ?>
         </div>
     </main>
 </div>

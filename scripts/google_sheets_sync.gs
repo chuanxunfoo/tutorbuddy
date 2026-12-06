@@ -16,7 +16,7 @@ var SHEET_HEADERS = {
   Users: ['User ID', 'Full Name', 'Email', 'Phone', 'Gender', 'Role', 'Program', 'Semester', 'Approved', 'Created At'],
   Tutor_Details: ['User ID', 'Full Name', 'Email', 'Program', 'Semester', 'Phone', 'Subjects', 'Results', 'Referee', 'Approved'],
   Tutee_Details: ['User ID', 'Full Name', 'Email', 'Program', 'Semester', 'Phone', 'Subjects Needed', 'Current Standing', 'Subject Teacher', 'Approved'],
-  Availability: ['User ID', 'Full Name', 'Role', 'Week Start', 'Week End', 'Day', 'Time Slot'],
+  Availability: ['Week', 'Week Start', 'Week End', 'User ID', 'Full Name', 'Role', 'Slot Count', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
   Requests: ['Request ID', 'Status', 'Subject', 'Type', 'Tutor ID', 'Tutor Name', 'Tutee ID', 'Tutee Name', 'Preferred Date', 'Start', 'End', 'Session ID', 'Created At'],
   Sessions: ['Session ID', 'Group ID', 'Status', 'Subject', 'Tutor ID', 'Tutor Name', 'Tutee ID', 'Tutee Name', 'Date', 'Start', 'End', 'Venue', 'Attendance', 'Created At'],
   Exam_Results_Tutee: ['Result ID', 'Exam Date', 'Tutee ID', 'Tutee Name', 'Tutor ID', 'Tutor Name', 'Subject', 'Program', 'Exam', 'Pre Grade', 'Post Grade', 'Hours'],

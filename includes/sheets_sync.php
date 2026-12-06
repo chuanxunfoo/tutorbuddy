@@ -307,19 +307,59 @@ function tb_sheets_sync_full_workbook($conn) {
     }
     $send('Tutee_Details', array('User ID', 'Full Name', 'Email', 'Program', 'Semester', 'Phone', 'Subjects Needed', 'Current Standing', 'Subject Teacher', 'Approved'), $tuteeRows);
 
-    // Availability
+    // Availability — one organized row per person per week (merged time ranges by day)
+    require_once dirname(__DIR__) . '/includes/booking_helpers.php';
     $avail = tb_fetch_all_assoc($conn, "
         SELECT a.user_id, u.full_name, a.role, a.week_start, a.week_end, a.day_of_week, a.time_slot
         FROM availability a
         LEFT JOIN users u ON u.user_id = a.user_id
-        ORDER BY a.week_start DESC, u.full_name, FIELD(a.day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'), a.time_slot
-        LIMIT 1500
+        ORDER BY a.week_start DESC, a.role, u.full_name, FIELD(a.day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'), a.time_slot
+        LIMIT 5000
     ");
-    $availRows = array();
+    $byWeekUser = array();
     foreach ($avail as $a) {
-        $availRows[] = array($a['user_id'], $a['full_name'], $a['role'], $a['week_start'], $a['week_end'], $a['day_of_week'], $a['time_slot']);
+        $key = $a['week_start'] . '|' . $a['user_id'] . '|' . $a['role'];
+        if (!isset($byWeekUser[$key])) {
+            $byWeekUser[$key] = array(
+                'user_id' => $a['user_id'],
+                'full_name' => $a['full_name'],
+                'role' => $a['role'],
+                'week_start' => $a['week_start'],
+                'week_end' => $a['week_end'],
+                'days' => array()
+            );
+        }
+        $byWeekUser[$key]['days'][$a['day_of_week']][] = $a['time_slot'];
     }
-    $send('Availability', array('User ID', 'Full Name', 'Role', 'Week Start', 'Week End', 'Day', 'Time Slot'), $availRows);
+    $dayOrder = array('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday');
+    $availRows = array();
+    foreach ($byWeekUser as $row) {
+        $dayCols = array();
+        $slotCount = 0;
+        foreach ($dayOrder as $day) {
+            $slots = isset($row['days'][$day]) ? $row['days'][$day] : array();
+            $ranges = tb_merge_slot_ranges($slots);
+            $slotCount += count($slots);
+            $dayCols[] = $ranges ? implode('; ', $ranges) : '';
+        }
+        $availRows[] = array_merge(
+            array(
+                tb_format_week_label($row['week_start'], $row['week_end']),
+                $row['week_start'],
+                $row['week_end'],
+                $row['user_id'],
+                $row['full_name'],
+                $row['role'],
+                $slotCount
+            ),
+            $dayCols
+        );
+    }
+    $send(
+        'Availability',
+        array('Week', 'Week Start', 'Week End', 'User ID', 'Full Name', 'Role', 'Slot Count', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'),
+        $availRows
+    );
 
     // Requests
     $reqs = tb_fetch_all_assoc($conn, "

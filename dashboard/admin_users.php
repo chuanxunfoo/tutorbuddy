@@ -280,6 +280,7 @@ $stmt->bind_result($uid, $name, $email, $role, $program, $semester, $phone, $gen
         <nav class="nav-menu">
             <a href="admin_dashboard.php" class="nav-item"><i class="fa-solid fa-chart-pie"></i> <span>Dashboard</span></a>
             <a href="admin_users.php" class="nav-item active"><i class="fa-solid fa-users"></i> <span>Manage Users</span></a>
+            <a href="admin_availability.php" class="nav-item"><i class="fa-solid fa-clock"></i> <span>Availability</span></a>
             <a href="admin_sessions.php" class="nav-item"><i class="fa-solid fa-calendar-check"></i> <span>Sessions</span></a>
             <a href="admin_reports.php" class="nav-item"><i class="fa-solid fa-file-lines"></i> <span>Reports</span></a>
             <a href="admin_evaluation.php" class="nav-item"><i class="fa-solid fa-star"></i> <span>Evaluations</span></a>

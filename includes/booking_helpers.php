@@ -44,6 +44,52 @@ function tb_parse_slot($slot) {
     return array($s, $e, $start, $end);
 }
 
+/** Merge contiguous 30-min slots into readable ranges like "08:30-10:00". */
+function tb_merge_slot_ranges($slots) {
+    $intervals = array();
+    foreach ((array)$slots as $s) {
+        $parsed = tb_parse_slot($s);
+        if (!$parsed) continue;
+        $intervals[] = array($parsed[0], $parsed[1]);
+    }
+    if (empty($intervals)) return array();
+
+    usort($intervals, function ($a, $b) { return $a[0] - $b[0]; });
+    $merged = array();
+    $cur = $intervals[0];
+    for ($i = 1; $i < count($intervals); $i++) {
+        $it = $intervals[$i];
+        if ($it[0] <= $cur[1]) {
+            if ($it[1] > $cur[1]) $cur[1] = $it[1];
+        } else {
+            $merged[] = $cur;
+            $cur = $it;
+        }
+    }
+    $merged[] = $cur;
+
+    $ranges = array();
+    foreach ($merged as $m) {
+        $ranges[] = tb_minutes_to_time($m[0]) . '-' . tb_minutes_to_time($m[1]);
+    }
+    return $ranges;
+}
+
+function tb_format_week_label($week_start, $week_end = null) {
+    try {
+        $start = new DateTime($week_start);
+        if ($week_end) {
+            $end = new DateTime($week_end);
+        } else {
+            $end = clone $start;
+            $end->modify('+6 days');
+        }
+        return $start->format('d M Y') . ' - ' . $end->format('d M Y');
+    } catch (Exception $e) {
+        return (string)$week_start;
+    }
+}
+
 /** Merge raw 30-min availability slots into continuous intervals, then emit 60-min bookable windows. */
 function tb_generate_one_hour_slots($slots) {
     $intervals = array();

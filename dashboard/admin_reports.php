@@ -441,6 +441,7 @@ foreach ($results as $r) {
         <nav class="nav-menu">
             <a href="admin_dashboard.php" class="nav-item"><i class="fa-solid fa-chart-pie"></i> <span>Dashboard</span></a>
             <a href="admin_users.php" class="nav-item"><i class="fa-solid fa-users"></i> <span>Manage Users</span></a>
+            <a href="admin_availability.php" class="nav-item"><i class="fa-solid fa-clock"></i> <span>Availability</span></a>
             <a href="admin_sessions.php" class="nav-item"><i class="fa-solid fa-calendar-check"></i> <span>Sessions</span></a>
             <a href="admin_reports.php" class="nav-item active"><i class="fa-solid fa-file-lines"></i> <span>Reports</span></a>
             <a href="admin_evaluation.php" class="nav-item"><i class="fa-solid fa-star"></i> <span>Evaluations</span></a>
@@ -632,7 +633,7 @@ foreach ($results as $r) {
                     <div class="stat-val" id="statSelected" style="color: #1d4ed8;">0</div>
                 </div>
                 <div class="stat-box green">
-                    <div class="stat-title" style="color: #166534;">Passing Rate (¡Ý D)</div>
+                    <div class="stat-title" style="color: #166534;">Passing Rate (ï¿½ï¿½ D)</div>
                     <div class="stat-val" id="statPass" style="color: #15803d;">0%</div>
                 </div>
                 <div class="stat-box amber">
