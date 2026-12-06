@@ -170,29 +170,31 @@ if ($eh) {
 }
 
 /* =========================
-   AVAILABILITY & DATES LOGIC
+   AVAILABILITY & DATES LOGIC (live from DB — same source as Availability page)
 ========================= */
-$today = new DateTime();
-$today->modify('monday this week');
-$current_week_start = $today->format('Y-m-d');
+$weekMon = new DateTime('monday this week');
+$current_week_start = $weekMon->format('Y-m-d');
+$nextWeekMon = clone $weekMon;
+$nextWeekMon->modify('+7 days');
+$next_week_start = $nextWeekMon->format('Y-m-d');
 
-// Create a mapping of Day Name -> Actual Date
 $day_dates = array();
-$clone_date = clone $today;
-$days = array('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday');
-
-foreach($days as $day) {
-    $day_dates[$day] = $clone_date->format('d M'); // e.g. "16 Mar"
+$clone_date = clone $weekMon;
+$days = array('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday');
+foreach ($days as $day) {
+    $day_dates[$day] = $clone_date->format('d M');
     $clone_date->modify('+1 day');
 }
 
-$availability = array();
-$res = $conn->prepare("SELECT day_of_week, time_slot FROM availability WHERE user_id=? AND role='tutor' AND week_start=?");
-$res->bind_param("is", $user_id, $current_week_start);
-$res->execute();
-$res->bind_result($day, $time);
-while ($res->fetch()) { $availability[$day][] = $time; }
-$res->close();
+$availability = tb_fetch_availability_map($conn, $user_id, $current_week_start);
+$availability_next = tb_fetch_availability_map($conn, $user_id, $next_week_start);
+// Keep only Mon-Fri for display
+foreach (array_keys($availability) as $d) {
+    if (!in_array($d, $days, true)) unset($availability[$d]);
+}
+foreach (array_keys($availability_next) as $d) {
+    if (!in_array($d, $days, true)) unset($availability_next[$d]);
+}
 
 $profileImg = $profile_image ? "../uploads/profile/".$profile_image : "../assets/default_profile.png";
 ?>
@@ -548,27 +550,62 @@ $profileImg = $profile_image ? "../uploads/profile/".$profile_image : "../assets
 
             <div class="card-availability">
                 <div class="card-title" style="margin-bottom: 5px;"><i class="fa-solid fa-calendar-week"></i> Weekly Roster</div>
-                <p style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; margin-bottom: 25px; border-bottom: 2px dashed var(--border); padding-bottom: 15px;">Showing schedule for week of <?php echo date("d M Y", strtotime($current_week_start)); ?></p>
+                <p style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; margin-bottom: 18px; border-bottom: 2px dashed var(--border); padding-bottom: 15px;">
+                    Live from your Availability page · This week <?php echo htmlspecialchars(tb_format_week_label($current_week_start)); ?>
+                    <a href="tutor_availability.php" style="margin-left:8px;color:var(--primary);font-weight:800;text-decoration:none;">Edit</a>
+                </p>
                 
                 <div style="flex:1;">
-                    <?php if(!empty($availability)): ?>
-                        <?php foreach($availability as $day_name => $slots): ?>
+                    <?php
+                    $dayOrder = array('Monday','Tuesday','Wednesday','Thursday','Friday');
+                    $hasAny = false;
+                    foreach ($dayOrder as $day_name) {
+                        $raw = isset($availability[$day_name]) ? $availability[$day_name] : array();
+                        $ranges = tb_merge_slot_ranges($raw);
+                        if (!$ranges) continue;
+                        $hasAny = true;
+                    ?>
                             <div class="av-row">
                                 <div class="day-label-group">
                                     <span class="day-label"><?php echo $day_name; ?></span>
                                     <span class="date-label"><?php echo isset($day_dates[$day_name]) ? $day_dates[$day_name] : ''; ?></span>
                                 </div>
                                 <div class="slots-container">
-                                    <?php foreach($slots as $slot) echo "<span class='slot-pill'><i class='fa-regular fa-clock' style='margin-right:4px; opacity:0.7;'></i>$slot</span>"; ?>
+                                    <?php foreach ($ranges as $slot) echo "<span class='slot-pill'><i class='fa-regular fa-clock' style='margin-right:4px; opacity:0.7;'></i>".htmlspecialchars($slot)."</span>"; ?>
                                 </div>
                             </div>
-                        <?php endforeach; ?>
-                    <?php else: ?>
+                    <?php } ?>
+                    <?php if (!$hasAny): ?>
                         <div style="text-align:center; padding: 40px 20px;">
                             <i class="fa-solid fa-calendar-xmark" style="font-size: 3rem; color: var(--primary); opacity: 0.2; margin-bottom: 15px;"></i>
                             <h4 style="font-weight: 800; color: var(--text-main); margin-bottom: 5px;">No Slots Configured</h4>
                             <p style="color: var(--text-muted); font-size: 0.9rem;">Set your teaching hours in the Availability tab.</p>
                         </div>
+                    <?php else: ?>
+                        <?php
+                        $nextHas = false;
+                        foreach ($dayOrder as $d) {
+                            if (!empty($availability_next[$d])) { $nextHas = true; break; }
+                        }
+                        if ($nextHas):
+                        ?>
+                        <div style="margin-top:18px;padding-top:14px;border-top:1px dashed var(--border);">
+                            <p style="font-size:0.8rem;font-weight:800;color:var(--text-muted);margin-bottom:10px;">Next week also planned</p>
+                            <?php foreach ($dayOrder as $day_name):
+                                $ranges = tb_merge_slot_ranges(isset($availability_next[$day_name]) ? $availability_next[$day_name] : array());
+                                if (!$ranges) continue;
+                            ?>
+                            <div class="av-row">
+                                <div class="day-label-group">
+                                    <span class="day-label"><?php echo $day_name; ?></span>
+                                </div>
+                                <div class="slots-container">
+                                    <?php foreach ($ranges as $slot) echo "<span class='slot-pill'><i class='fa-regular fa-clock' style='margin-right:4px; opacity:0.7;'></i>".htmlspecialchars($slot)."</span>"; ?>
+                                </div>
+                            </div>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </div>
             </div>

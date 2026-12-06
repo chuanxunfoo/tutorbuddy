@@ -253,11 +253,6 @@ $times = array(
 
 <body>
 
-<div class="custom-toast" id="customAlert">
-    <i class="fa-solid fa-circle-check" style="color: #4ade80; font-size: 1.2rem;"></i>
-    <span>Schedule successfully confirmed!</span>
-</div>
-
 <div class="layout" id="layout">
     <aside class="sidebar" id="sidebar">
         <div class="nav-header">
@@ -293,13 +288,7 @@ $times = array(
             <p>Past weeks are view-only. Current and future weeks can be edited in advance for planning.</p>
         </section>
 
-        <?php
-        $thisWeekMon = new DateTime('monday this week');
-        $plus1 = clone $thisWeekMon; $plus1->modify('+7 days');
-        $plus2 = clone $thisWeekMon; $plus2->modify('+14 days');
-        $plus3 = clone $thisWeekMon; $plus3->modify('+21 days');
-        ?>
-        <div class="week-nav" style="flex-wrap:wrap; gap:12px;">
+        <div class="week-nav">
             <a href="?week=<?php echo $prevWeek->format('Y-m-d'); ?>" class="week-btn"><i class="fa-solid fa-chevron-left"></i> Previous Week</a>
             <div class="week-title">
                 <i class="fa-solid fa-calendar-day"></i>
@@ -313,10 +302,6 @@ $times = array(
                 <?php endif; ?>
             </div>
             <a href="?week=<?php echo $nextWeek->format('Y-m-d'); ?>" class="week-btn">Next Week <i class="fa-solid fa-chevron-right"></i></a>
-            <a href="?week=<?php echo $thisWeekMon->format('Y-m-d'); ?>" class="week-btn">This week</a>
-            <a href="?week=<?php echo $plus1->format('Y-m-d'); ?>" class="week-btn">+1 week</a>
-            <a href="?week=<?php echo $plus2->format('Y-m-d'); ?>" class="week-btn">+2 weeks</a>
-            <a href="?week=<?php echo $plus3->format('Y-m-d'); ?>" class="week-btn">+3 weeks</a>
         </div>
 
         <div class="scheduler-card">
@@ -348,33 +333,20 @@ $times = array(
                     <i class="fa-solid fa-lock" style="color:#b91c1c; font-size:1.5rem;"></i>
                     This week has ended. You can review slots but cannot edit them.
                 <?php else: ?>
-                    <i class="fa-solid fa-circle-check" style="color: var(--primary); font-size: 1.5rem;"></i>
-                    Click slots to edit. Use Next Week / +1-+3 weeks to plan ahead. Changes save instantly.
+                    <i class="fa-solid fa-floppy-disk" style="color: var(--primary); font-size: 1.5rem;"></i>
+                    Click any slot to toggle it. Changes save automatically and update your profile.
                 <?php endif; ?>
             </div>
-            <?php if (!$isPastWeek): ?>
-            <button class="btn-finalize" onclick="showConfirmation()">Confirm Selection</button>
-            <?php endif; ?>
         </div>
     </main>
 </div>
 
 <script>
-function showConfirmation() {
-    const alertBox = document.getElementById('customAlert');
-    alertBox.classList.add('show');
-    
-    // Auto-hide after 3.5 seconds
-    setTimeout(() => {
-        alertBox.classList.remove('show');
-    }, 3500);
-}
-
 function toggleSlot(day,time,el){
     var xhr=new XMLHttpRequest();
     xhr.open("POST","",true);
     xhr.setRequestHeader("Content-Type","application/x-www-form-urlencoded");
-    xhr.send("day="+day+"&time="+time);
+    xhr.send("day="+encodeURIComponent(day)+"&time="+encodeURIComponent(time));
     el.classList.toggle("active");
 }
 
