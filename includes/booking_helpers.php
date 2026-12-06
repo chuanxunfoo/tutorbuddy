@@ -309,18 +309,33 @@ function tb_normalize_request_status($status) {
     return in_array($status, $allowed, true) ? $status : 'pending';
 }
 
+/** Run a query without letting mysqli exceptions crash the page (PHP 8+). */
+function tb_safe_query($conn, $sql) {
+    try {
+        return $conn->query($sql);
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
 /** Ensure schema columns needed for sync exist (safe to call often). */
 function tb_ensure_booking_schema($conn) {
     static $done = false;
     if ($done) return;
     $done = true;
 
-    $col = @$conn->query("SHOW COLUMNS FROM tutor_requests LIKE 'session_id'");
-    if ($col && $col->num_rows === 0) {
-        @$conn->query("ALTER TABLE tutor_requests ADD COLUMN session_id INT NULL DEFAULT NULL AFTER status");
-        @$conn->query("ALTER TABLE tutor_requests ADD INDEX idx_tr_session (session_id)");
+    // If core tables are missing (fresh/reset DB), skip quietly — import schema first
+    $probe = tb_safe_query($conn, "SHOW TABLES LIKE 'tutor_requests'");
+    if (!$probe || $probe->num_rows === 0) {
+        return;
     }
-    @$conn->query("UPDATE tutor_requests SET status='pending' WHERE status='' OR status IS NULL");
+
+    $col = tb_safe_query($conn, "SHOW COLUMNS FROM tutor_requests LIKE 'session_id'");
+    if ($col && $col->num_rows === 0) {
+        tb_safe_query($conn, "ALTER TABLE tutor_requests ADD COLUMN session_id INT NULL DEFAULT NULL AFTER status");
+        tb_safe_query($conn, "ALTER TABLE tutor_requests ADD INDEX idx_tr_session (session_id)");
+    }
+    tb_safe_query($conn, "UPDATE tutor_requests SET status='pending' WHERE status='' OR status IS NULL");
 }
 
 /**
@@ -335,23 +350,30 @@ function tb_sync_booking_statuses($conn) {
 
     tb_ensure_booking_schema($conn);
 
+    $probe = tb_safe_query($conn, "SHOW TABLES LIKE 'tutor_sessions'");
+    if (!$probe || $probe->num_rows === 0) {
+        return;
+    }
+
     $now = date('Y-m-d H:i:s');
     $cutoff = date('Y-m-d H:i:s', strtotime($now . ' -30 minutes'));
+    $nowEsc = $conn->real_escape_string($now);
+    $cutEsc = $conn->real_escape_string($cutoff);
 
     // Complete past scheduled sessions
-    @$conn->query("UPDATE tutor_sessions
+    tb_safe_query($conn, "UPDATE tutor_sessions
         SET status='completed'
         WHERE status='scheduled'
-          AND TIMESTAMP(session_date, end_time) <= '" . $conn->real_escape_string($cutoff) . "'");
+          AND TIMESTAMP(session_date, end_time) <= '{$cutEsc}'");
 
     // Mirror completed onto linked requests
-    @$conn->query("UPDATE tutor_requests tr
+    tb_safe_query($conn, "UPDATE tutor_requests tr
         INNER JOIN tutor_sessions ts ON tr.session_id = ts.session_id
         SET tr.status='completed'
         WHERE ts.status='completed' AND tr.status IN ('scheduled','accepted')");
 
     // Fallback link by exact preferred window when session_id missing
-    @$conn->query("UPDATE tutor_requests tr
+    tb_safe_query($conn, "UPDATE tutor_requests tr
         INNER JOIN tutor_sessions ts
           ON ts.tutor_id = tr.tutor_id
          AND ts.tutee_id = tr.tutee_id
@@ -365,12 +387,12 @@ function tb_sync_booking_statuses($conn) {
           AND ts.status IN ('scheduled','completed')");
 
     // Expire overdue pending requests that never got scheduled
-    @$conn->query("UPDATE tutor_requests
+    tb_safe_query($conn, "UPDATE tutor_requests
         SET status='expired'
         WHERE status='pending'
           AND preferred_date IS NOT NULL AND preferred_date <> ''
           AND preferred_end IS NOT NULL AND preferred_end <> ''
-          AND TIMESTAMP(preferred_date, preferred_end) < '" . $conn->real_escape_string($now) . "'");
+          AND TIMESTAMP(preferred_date, preferred_end) < '{$nowEsc}'");
 }
 
 /**
