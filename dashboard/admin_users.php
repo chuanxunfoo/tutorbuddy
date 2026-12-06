@@ -71,9 +71,9 @@ $sql = "
 SELECT 
     u.user_id, u.full_name, u.email, u.role, u.program, u.semester, u.phone, u.gender, u.created_at, u.is_approved, u.profile_image,
     GROUP_CONCAT(DISTINCT ts.subject SEPARATOR ', ') AS tutor_subject,
-    td.results AS tutor_results,
-    ttd.subjects AS tutee_subject,
-    ttd.results AS tutee_results
+    MAX(td.results) AS tutor_results,
+    MAX(ttd.subjects) AS tutee_subject,
+    MAX(ttd.results) AS tutee_results
 FROM users u
 LEFT JOIN tutor_details td ON u.user_id = td.user_id
 LEFT JOIN tutor_subjects ts ON u.user_id = ts.tutor_id
@@ -83,7 +83,8 @@ LEFT JOIN tutee_details ttd ON u.user_id = ttd.user_id
 if (!empty($where)) {
     $sql .= " WHERE " . implode(" AND ", $where);
 }
-$sql .= " GROUP BY u.user_id ORDER BY u.created_at DESC";
+$sql .= " GROUP BY u.user_id, u.full_name, u.email, u.role, u.program, u.semester, u.phone, u.gender, u.created_at, u.is_approved, u.profile_image
+ORDER BY u.created_at DESC";
 
 $stmt = $conn->prepare($sql);
 if (!empty($params)) {
