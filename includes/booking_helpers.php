@@ -318,13 +318,56 @@ function tb_safe_query($conn, $sql) {
     }
 }
 
+/**
+ * If Railway volume was reset / tables missing, recreate core schema from sql/schema_bootstrap.sql
+ * and seed the admin account. Safe to call on every request (no-ops when users exists).
+ */
+function tb_bootstrap_schema_if_needed($conn) {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+
+    $probe = tb_safe_query($conn, "SHOW TABLES LIKE 'users'");
+    if ($probe && $probe->num_rows > 0) {
+        return;
+    }
+
+    $schemaFile = dirname(__DIR__) . '/sql/schema_bootstrap.sql';
+    if (!is_readable($schemaFile)) {
+        return;
+    }
+
+    $sql = file_get_contents($schemaFile);
+    if ($sql === false || trim($sql) === '') {
+        return;
+    }
+
+    // Prefer multi_query for full bootstrap; fall back to statement split
+    try {
+        if ($conn->multi_query($sql)) {
+            do {
+                if ($result = $conn->store_result()) {
+                    $result->free();
+                }
+            } while ($conn->more_results() && $conn->next_result());
+        }
+    } catch (Throwable $e) {
+        // Fallback: run statement-by-statement
+        $parts = preg_split('/;\s*\n/', $sql);
+        foreach ($parts as $stmt) {
+            $stmt = trim($stmt);
+            if ($stmt === '' || strpos($stmt, '--') === 0) continue;
+            tb_safe_query($conn, $stmt);
+        }
+    }
+}
+
 /** Ensure schema columns needed for sync exist (safe to call often). */
 function tb_ensure_booking_schema($conn) {
     static $done = false;
     if ($done) return;
     $done = true;
 
-    // If core tables are missing (fresh/reset DB), skip quietly — import schema first
     $probe = tb_safe_query($conn, "SHOW TABLES LIKE 'tutor_requests'");
     if (!$probe || $probe->num_rows === 0) {
         return;
@@ -335,6 +378,9 @@ function tb_ensure_booking_schema($conn) {
         tb_safe_query($conn, "ALTER TABLE tutor_requests ADD COLUMN session_id INT NULL DEFAULT NULL AFTER status");
         tb_safe_query($conn, "ALTER TABLE tutor_requests ADD INDEX idx_tr_session (session_id)");
     }
+
+    // Expand status enum so completed/expired/accepted don't fail inserts/updates
+    tb_safe_query($conn, "ALTER TABLE tutor_requests MODIFY status VARCHAR(32) NOT NULL DEFAULT 'pending'");
     tb_safe_query($conn, "UPDATE tutor_requests SET status='pending' WHERE status='' OR status IS NULL");
 }
 

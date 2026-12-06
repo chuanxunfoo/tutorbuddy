@@ -320,8 +320,9 @@ if (isset($_POST['schedule'])) {
                 <?php endif; ?>
 
                 <div class="form-group">
-                    <label for="venue">Session Venue</label>
-                    <input type="text" id="venue" name="venue" placeholder="e.g. Main Library, Room 402, or Zoom Link" required autofocus>
+                    <label for="venue">Session venue</label>
+                    <input type="text" id="venue" name="venue" placeholder="e.g. Library L3 · Room 402, or https://zoom.us/j/…" required autofocus>
+                    <small class="tb-hint" style="display:block;margin-top:6px;color:#64748b;">Use a clear campus room or a full meeting link so both dashboards show the same place.</small>
                 </div>
 
                 <button type="submit" name="schedule" class="btn-submit">

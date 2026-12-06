@@ -3,6 +3,7 @@ session_start();
 include("../config/db.php");
 
 $error = "";
+$registered = isset($_GET['registered']) && $_GET['registered'] === 'success';
 
 if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['login'])) {
     $email = trim($_POST['email']);
@@ -11,69 +12,60 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['login'])) {
     if (empty($email) || empty($password)) {
         $error = "Please fill in all fields.";
     } else {
-        // MD5 hashing to match your database standard
-        $hashed_password = md5($password);
+        try {
+            $hashed_password = md5($password);
+            $stmt = $conn->prepare("SELECT user_id, full_name, role, password, is_approved FROM users WHERE email = ? LIMIT 1");
+            if (!$stmt) {
+                tb_bootstrap_schema_if_needed($conn);
+                $stmt = $conn->prepare("SELECT user_id, full_name, role, password, is_approved FROM users WHERE email = ? LIMIT 1");
+            }
+            if (!$stmt) {
+                throw new Exception("Database not ready");
+            }
 
-        // Fetching 'is_approved' from the database
-        $stmt = $conn->prepare("SELECT user_id, full_name, role, password, is_approved FROM users WHERE email = ? LIMIT 1");
-        
-        if (!$stmt) {
-            die("MySQL Prepare Error: " . $conn->error);
-        }
+            $stmt->bind_param("s", $email);
+            $stmt->execute();
+            $stmt->store_result();
+            $stmt->bind_result($db_id, $db_name, $db_role, $db_pass, $db_is_approved);
 
-        $stmt->bind_param("s", $email);
-        $stmt->execute();
-        $stmt->store_result();
-        
-        // Binding the new 'is_approved' variable
-        $stmt->bind_result($db_id, $db_name, $db_role, $db_pass, $db_is_approved);
+            if ($stmt->fetch()) {
+                if ($hashed_password === $db_pass) {
+                    $stmt->close();
+                    $_SESSION['user_id'] = $db_id;
+                    $_SESSION['full_name'] = $db_name;
+                    $_SESSION['role'] = $db_role;
 
-        if ($stmt->fetch()) {
-            if ($hashed_password === $db_pass) {
-                // Close statement to free up resources
-                $stmt->close();
-
-                // --- MULTI-ROLE SESSION BUCKETS ---
-                $_SESSION['user_id'] = $db_id;
-                $_SESSION['full_name'] = $db_name;
-                $_SESSION['role'] = $db_role;
-
-                // --- BULLETPROOF APPROVAL CHECK LOGIC ---
-                // Admins bypass the check entirely.
-                if ($db_role === 'admin') {
-                    header("Location: ../dashboard/admin_dashboard.php");
-                    exit();
-                }
-
-                // If they are NOT an admin, explicitly check if is_approved is exactly 1.
-                // Using (int) forces any string "1", "0", or NULL to become an integer.
-                if ((int)$db_is_approved === 1) {
-                    // They are approved, send to correct dashboard
-                    if ($db_role === 'tutor') {
-                        $_SESSION['tutor_id'] = $db_id;
-                        header("Location: ../dashboard/tutor_dashboard.php");
-                    } else {
-                        $_SESSION['tutee_id'] = $db_id;
-                        header("Location: ../dashboard/tutee_dashboard.php");
+                    if ($db_role === 'admin') {
+                        header("Location: ../dashboard/admin_dashboard.php");
+                        exit();
                     }
-                    exit();
-                } else {
-                    // They are NOT approved (it is 0, 2, NULL, or anything else)
+
+                    if ((int)$db_is_approved === 1) {
+                        if ($db_role === 'tutor') {
+                            $_SESSION['tutor_id'] = $db_id;
+                            header("Location: ../dashboard/tutor_dashboard.php");
+                        } else {
+                            $_SESSION['tutee_id'] = $db_id;
+                            header("Location: ../dashboard/tutee_dashboard.php");
+                        }
+                        exit();
+                    }
+
                     header("Location: application_status.php");
                     exit();
                 }
-                
-            } else {
                 $error = "Invalid email or password.";
+            } else {
+                $error = "No account found with that email.";
             }
-        } else {
-            $error = "No account found with that email.";
+            $stmt->close();
+        } catch (Throwable $e) {
+            tb_bootstrap_schema_if_needed($conn);
+            $error = "Database was resetting. Please try signing in again.";
         }
-        $stmt->close();
     }
 }
 ?>
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -83,14 +75,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['login'])) {
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <link rel="stylesheet" href="../assets/css/app.css">
     <style>
-        .tb-field .input-wrap { position: relative; }
-        .tb-field .input-wrap i.lead { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #8aa399; }
-        .tb-field .input-wrap input { padding-left: 2.5rem; padding-right: 2.6rem; }
-        .tb-field .eye {
-            position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
-            border: 0; background: transparent; color: #8aa399; cursor: pointer;
-        }
-        .tb-auth-card .tb-btn-primary { width: 100%; margin-top: 0.35rem; }
+      .tb-auth-card .tb-btn-primary { width: 100%; margin-top: 0.35rem; }
+      .tb-success {
+        background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;
+        border-radius: 12px; padding: 0.75rem 0.9rem; margin-bottom: 1rem; font-size: 0.92rem;
+      }
     </style>
 </head>
 <body>
@@ -109,24 +98,24 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['login'])) {
             <h1>Welcome back</h1>
             <p class="sub">Use your TutorBuddy email to continue.</p>
 
+            <?php if ($registered): ?>
+                <div class="tb-success">Account created. Sign in after an admin approves you.</div>
+            <?php endif; ?>
             <?php if ($error): ?>
-                <div class="tb-alert"><i class="fa-solid fa-circle-exclamation"></i> <?php echo htmlspecialchars($error); ?></div>
+                <div class="tb-alert"><?php echo htmlspecialchars($error); ?></div>
             <?php endif; ?>
 
             <form method="POST" action="">
                 <div class="tb-field">
                     <label for="email">Email</label>
-                    <div class="input-wrap">
-                        <i class="fa-solid fa-envelope lead"></i>
-                        <input id="email" type="text" name="email" placeholder="name@imail.sunway.edu.my" required autocomplete="username">
-                    </div>
+                    <input id="email" type="text" name="email" placeholder="e.g. name@imail.sunway.edu.my or tutorbuddy@admin" required autocomplete="username">
+                    <span class="tb-hint">Campus email for students · admin uses tutorbuddy@admin</span>
                 </div>
                 <div class="tb-field">
                     <label for="passwordField">Password</label>
-                    <div class="input-wrap">
-                        <i class="fa-solid fa-lock lead"></i>
-                        <input type="password" name="password" id="passwordField" placeholder="••••••••" required>
-                        <button type="button" id="togglePassword" class="eye" aria-label="Show password">
+                    <div class="tb-pw" data-tb-password>
+                        <input type="password" name="password" id="passwordField" placeholder="Enter your password" required>
+                        <button type="button" class="tb-pw-toggle" data-tb-toggle aria-label="Show password" aria-pressed="false">
                             <i class="fa-solid fa-eye"></i>
                         </button>
                     </div>
@@ -141,14 +130,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['login'])) {
         </div>
     </main>
 </div>
-<script>
-    document.getElementById('togglePassword').addEventListener('click', function () {
-        const field = document.getElementById('passwordField');
-        const show = field.getAttribute('type') === 'password';
-        field.setAttribute('type', show ? 'text' : 'password');
-        this.querySelector('i').classList.toggle('fa-eye');
-        this.querySelector('i').classList.toggle('fa-eye-slash');
-    });
-</script>
+<script src="../assets/js/forms.js"></script>
 </body>
 </html>

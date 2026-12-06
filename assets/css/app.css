@@ -353,6 +353,128 @@ h1, h2, h3, .tb-display {
   color: var(--tb-accent-deep) !important;
 }
 
+/* ——— Shared forms (auth + dashboards) ——— */
+.tb-form-card {
+  width: min(640px, 100%);
+  background: var(--tb-surface);
+  border: 1px solid var(--tb-line);
+  border-radius: 24px;
+  padding: clamp(1.5rem, 3vw, 2.25rem);
+  box-shadow: var(--tb-shadow);
+}
+.tb-form-card h1 { margin: 0 0 0.3rem; font-size: 1.75rem; }
+.tb-form-card .sub { color: var(--tb-muted); margin: 0 0 1.4rem; }
+.tb-form-grid {
+  display: grid;
+  gap: 0.95rem 1rem;
+  grid-template-columns: 1fr 1fr;
+}
+.tb-form-grid .tb-span-2 { grid-column: 1 / -1; }
+@media (max-width: 640px) {
+  .tb-form-grid { grid-template-columns: 1fr; }
+  .tb-form-grid .tb-span-2 { grid-column: auto; }
+}
+.tb-hint {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+  color: var(--tb-muted);
+}
+.tb-role-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.tb-role-pills input { position: absolute; opacity: 0; pointer-events: none; }
+.tb-role-pills label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.95rem 0.75rem;
+  border: 1.5px solid var(--tb-line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--tb-muted);
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .2s ease, background .2s ease, color .2s ease;
+}
+.tb-role-pills input:checked + label {
+  border-color: var(--tb-accent);
+  background: var(--tb-accent-soft);
+  color: var(--tb-accent-deep);
+}
+.tb-section-title {
+  grid-column: 1 / -1;
+  margin: 0.6rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--tb-line);
+  font-family: var(--tb-display);
+  font-size: 1.05rem;
+}
+.tb-pw {
+  position: relative;
+}
+.tb-pw input {
+  width: 100%;
+  padding-right: 2.75rem !important;
+}
+.tb-pw-toggle {
+  position: absolute;
+  right: 0.45rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #7a9189;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.tb-pw-toggle:hover,
+.tb-pw-toggle:focus-visible {
+  background: var(--tb-accent-soft);
+  color: var(--tb-accent-deep);
+  outline: none;
+}
+.tb-pw-toggle i { font-size: 0.9rem; }
+
+/* Soft-normalize common dashboard form controls */
+.main-content input[type="text"],
+.main-content input[type="email"],
+.main-content input[type="tel"],
+.main-content input[type="password"],
+.main-content input[type="date"],
+.main-content input[type="time"],
+.main-content input[type="number"],
+.main-content select,
+.main-content textarea,
+.schedule-card input,
+.schedule-card select,
+.schedule-card textarea,
+.form-select,
+.form-control {
+  border-radius: 12px !important;
+  border: 1.5px solid var(--tb-line) !important;
+  font-family: var(--tb-font) !important;
+  transition: border-color .2s ease, box-shadow .2s ease !important;
+}
+.main-content input:focus,
+.main-content select:focus,
+.main-content textarea:focus,
+.schedule-card input:focus,
+.form-select:focus,
+.form-control:focus {
+  border-color: var(--tb-accent) !important;
+  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12) !important;
+  outline: none !important;
+}
+
 @keyframes tbRise {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: none; }

@@ -6,6 +6,15 @@ require_once __DIR__ . '/../includes/sheets_sync.php';
 require_once __DIR__ . '/../includes/booking_helpers.php';
 
 $message = "";
+$old = array(
+    'role' => '',
+    'full_name' => '',
+    'gender' => '',
+    'email' => '',
+    'phone' => '',
+    'program' => '',
+    'semester' => '',
+);
 
 if (isset($_POST['submit'])) {
     $role     = isset($_POST['role']) ? $_POST['role'] : '';
@@ -18,281 +27,268 @@ if (isset($_POST['submit'])) {
     $password = isset($_POST['password']) ? $_POST['password'] : '';
     $confirm  = isset($_POST['confirm_password']) ? $_POST['confirm_password'] : '';
 
+    $old = compact('role', 'name', 'gender', 'email', 'phone', 'program', 'semester');
+    $old['full_name'] = $name;
+
     if ($password !== $confirm) {
-        $message = "❌ Passwords do not match.";
+        $message = "Passwords do not match.";
+    } elseif (strlen($password) < 8) {
+        $message = "Password must be at least 8 characters.";
     } else {
-        $check = $conn->prepare("SELECT user_id FROM users WHERE email = ?");
-        $check->bind_param("s", $email);
-        $check->execute();
-        $check->store_result();
-
-        if ($check->num_rows > 0) {
-            $message = "❌ Email already registered.";
-            $check->close();
-        } else {
-            $check->close();
-            $hashed = md5($password);
-
-            $stmt = $conn->prepare("INSERT INTO users (full_name, gender, email, phone, program, semester, role, password, is_approved) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)");
-            $stmt->bind_param("ssssssss", $name, $gender, $email, $phone, $program, $semester, $role, $hashed);
-
-            if ($stmt->execute()) {
-                $user_id = $conn->insert_id;
-                $stmt->close();
-
-                if ($role === "tutor") {
-                    $subjects = isset($_POST['subjects']) ? trim($_POST['subjects']) : '';
-                    $results  = isset($_POST['results']) ? trim($_POST['results']) : '-';
-                    $lecturer = isset($_POST['referee']) ? trim($_POST['referee']) : '';
-                    $preferred_tutee = isset($_POST['preferred_tutee']) ? trim($_POST['preferred_tutee']) : '';
-
-                    $td = $conn->prepare("INSERT INTO tutor_details (user_id, subjects, results, referee, preferred_tutee) VALUES (?, ?, ?, ?, ?)");
-                    $td->bind_param("issss", $user_id, $subjects, $results, $lecturer, $preferred_tutee);
-                    $td->execute();
-                    $td->close();
-
-                    // Keep tutor_subjects in sync so Find Tutor matching stays reliable
-                    tb_sync_tutor_subjects($conn, $user_id, $subjects);
-                } else if ($role === "tutee") {
-                    $subjects = isset($_POST['subjects']) ? trim($_POST['subjects']) : '';
-                    $results  = isset($_POST['results']) ? trim($_POST['results']) : '';
-                    $teacher  = isset($_POST['subject_teacher']) ? trim($_POST['subject_teacher']) : '';
-                    $preferred_tutor = isset($_POST['preferred_tutor']) ? trim($_POST['preferred_tutor']) : '';
-
-                    $te = $conn->prepare("INSERT INTO tutee_details (user_id, subjects, results, subject_teacher, preferred_tutor) VALUES (?, ?, ?, ?, ?)");
-                    $te->bind_param("issss", $user_id, $subjects, $results, $teacher, $preferred_tutor);
-                    $te->execute();
-                    $te->close();
-                }
-
-                tb_sheets_log_user('registered', array(
-                    'user_id' => $user_id,
-                    'full_name' => $name,
-                    'email' => $email,
-                    'role' => $role,
-                    'program' => $program,
-                    'semester' => $semester,
-                    'is_approved' => 0
-                ));
-
-                header("Location: login.php?registered=success");
-                exit();
-            } else {
-                $message = "❌ Registration failed. Please try again.";
+        try {
+            $check = $conn->prepare("SELECT user_id FROM users WHERE email = ?");
+            if (!$check) {
+                throw new Exception($conn->error);
             }
+            $check->bind_param("s", $email);
+            $check->execute();
+            $check->store_result();
+
+            if ($check->num_rows > 0) {
+                $message = "Email already registered.";
+                $check->close();
+            } else {
+                $check->close();
+                $hashed = md5($password);
+
+                $stmt = $conn->prepare("INSERT INTO users (full_name, gender, email, phone, program, semester, role, password, is_approved) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)");
+                $stmt->bind_param("ssssssss", $name, $gender, $email, $phone, $program, $semester, $role, $hashed);
+
+                if ($stmt->execute()) {
+                    $user_id = $conn->insert_id;
+                    $stmt->close();
+
+                    if ($role === "tutor") {
+                        $subjects = isset($_POST['subjects']) ? trim($_POST['subjects']) : '';
+                        $results  = isset($_POST['results']) ? trim($_POST['results']) : '-';
+                        $lecturer = isset($_POST['referee']) ? trim($_POST['referee']) : '';
+                        $preferred_tutee = isset($_POST['preferred_tutee']) ? trim($_POST['preferred_tutee']) : '';
+
+                        $td = $conn->prepare("INSERT INTO tutor_details (user_id, subjects, results, referee, preferred_tutee) VALUES (?, ?, ?, ?, ?)");
+                        $td->bind_param("issss", $user_id, $subjects, $results, $lecturer, $preferred_tutee);
+                        $td->execute();
+                        $td->close();
+                        tb_sync_tutor_subjects($conn, $user_id, $subjects);
+                    } else if ($role === "tutee") {
+                        $subjects = isset($_POST['subjects']) ? trim($_POST['subjects']) : '';
+                        $results  = isset($_POST['results']) ? trim($_POST['results']) : '';
+                        $teacher  = isset($_POST['subject_teacher']) ? trim($_POST['subject_teacher']) : '';
+                        $preferred_tutor = isset($_POST['preferred_tutor']) ? trim($_POST['preferred_tutor']) : '';
+
+                        $te = $conn->prepare("INSERT INTO tutee_details (user_id, subjects, results, subject_teacher, preferred_tutor) VALUES (?, ?, ?, ?, ?)");
+                        $te->bind_param("issss", $user_id, $subjects, $results, $teacher, $preferred_tutor);
+                        $te->execute();
+                        $te->close();
+                    }
+
+                    tb_sheets_log_user('registered', array(
+                        'user_id' => $user_id,
+                        'full_name' => $name,
+                        'email' => $email,
+                        'role' => $role,
+                        'program' => $program,
+                        'semester' => $semester,
+                        'is_approved' => 0
+                    ));
+
+                    header("Location: login.php?registered=success");
+                    exit();
+                } else {
+                    $message = "Registration failed. Please try again.";
+                }
+            }
+        } catch (Throwable $e) {
+            // Auto-heal empty Railway volumes, then ask user to retry once
+            tb_bootstrap_schema_if_needed($conn);
+            $message = "Database was resetting. Please click Create account again.";
         }
     }
 }
-?>
 
+function tb_old($key, $old) {
+    return isset($old[$key]) ? htmlspecialchars($old[$key]) : '';
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Join TutorBuddy</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="../assets/css/app.css">
     <style>
-        :root {
-            --primary: #10b981; /* Emerald */
-            --primary-hover: #059669;
-            --dark: #1e293b;
-            --bg: #f8fafc;
-            --text-main: #334155;
-            --text-muted: #64748b;
-        }
-
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: var(--bg);
-            background-image: 
-                radial-gradient(at 0% 0%, hsla(161, 64%, 90%, 1) 0, transparent 50%), 
-                radial-gradient(at 100% 100%, hsla(217, 32%, 90%, 1) 0, transparent 50%);
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            padding: 40px 20px;
-        }
-
-        .container {
-            background: rgba(255, 255, 255, 0.85);
-            backdrop-filter: blur(12px);
-            width: 100%;
-            max-width: 600px;
-            padding: 40px;
-            border-radius: 28px;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.5);
-        }
-
-        .brand { text-align: center; font-size: 1.8rem; font-weight: 800; color: var(--dark); margin-bottom: 5px; }
-        .brand span { color: var(--primary); }
-        .subtitle { text-align: center; color: var(--text-muted); font-size: 0.95rem; margin-bottom: 30px; }
-
-        .section-label { 
-            display: block; font-size: 0.75rem; font-weight: 800; text-transform: uppercase; 
-            letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 12px;
-        }
-
-        /* Form Controls */
-        input, select, textarea {
-            width: 100%; padding: 12px 16px; border-radius: 12px; border: 1.5px solid #e2e8f0;
-            background: white; font-size: 0.95rem; transition: all 0.2s; outline: none; margin-bottom: 18px;
-        }
-        input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.1); }
-
-        /* Custom Radio Design */
-        .radio-group { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 25px; }
-        .radio-item { position: relative; }
-        .radio-item input { position: absolute; opacity: 0; }
-        .radio-item label {
-            display: flex; align-items: center; justify-content: center; gap: 8px;
-            padding: 12px; border: 1.5px solid #e2e8f0; border-radius: 12px;
-            cursor: pointer; font-weight: 600; color: var(--text-muted); transition: 0.2s;
-        }
-        .radio-item input:checked + label { border-color: var(--primary); background: rgba(16, 185, 129, 0.05); color: var(--primary); }
-
-        .password-wrapper { position: relative; }
-        .eye-btn { position: absolute; right: 12px; top: 12px; background: none; border: none; color: var(--text-muted); cursor: pointer; }
-
-        h3 { font-size: 1.1rem; color: var(--dark); margin: 10px 0 20px 0; display: flex; align-items: center; gap: 10px; }
-        h3::after { content: ''; flex: 1; height: 1px; background: #e2e8f0; }
-
-        button[name="submit"] {
-            width: 100%; padding: 14px; background: var(--dark); color: white;
-            font-size: 1rem; font-weight: 700; border: none; border-radius: 12px;
-            cursor: pointer; transition: 0.2s; margin-top: 10px;
-        }
-        button[name="submit"]:hover { background: #000; transform: translateY(-1px); }
-
-        .alert { padding: 12px; border-radius: 12px; font-size: 0.85rem; font-weight: 600; margin-bottom: 20px; color: #be123c; background: #fff1f2; border: 1px solid #fecdd3; }
-
-        .login-link { text-align: center; margin-top: 25px; font-size: 0.9rem; color: var(--text-muted); }
-        .login-link a { color: var(--primary); font-weight: 700; text-decoration: none; }
-
-        #commonFields, #tutorFields, #tuteeFields, #submitButton { display: none; }
+      body { min-height: 100vh; display: grid; place-items: center; padding: 2rem 1rem; }
+      #tutorFields, #tuteeFields, #commonFields, #submitButton { display: none; }
+      #commonFields.is-open, #tutorFields.is-open, #tuteeFields.is-open, #submitButton.is-open { display: contents; }
+      #submitButton.is-open { display: block; grid-column: 1 / -1; margin-top: 0.35rem; }
+      .tb-form-grid { margin-top: 0.25rem; }
+      .tb-btn-primary { width: 100%; }
     </style>
-
-    <script>
-        function showForm(role) {
-            document.getElementById('commonFields').style.display = 'block';
-            document.getElementById('submitButton').style.display = 'block';
-            const tutor = document.getElementById('tutorFields');
-            const tutee = document.getElementById('tuteeFields');
-            tutor.style.display = role === 'tutor' ? 'block' : 'none';
-            tutee.style.display = role === 'tutee' ? 'block' : 'none';
-            tutor.querySelectorAll('[required]').forEach(el => el.disabled = role !== 'tutor');
-            tutee.querySelectorAll('[required]').forEach(el => el.disabled = role !== 'tutee');
-        }
-        function togglePassword(id) {
-            const f = document.getElementById(id);
-            f.type = f.type === 'password' ? 'text' : 'password';
-        }
-    </script>
 </head>
 <body>
+  <div class="tb-form-card" style="animation: tbRise .45s ease both;">
+    <a class="tb-brand" href="../index.php" style="color: var(--tb-ink); font-size: 1.35rem; text-decoration: none;">Tutor<span style="color: var(--tb-accent);">Buddy</span></a>
+    <h1 style="margin-top: 1rem;">Create your account</h1>
+    <p class="sub">Choose a role, then fill in campus details. An admin will approve new applications.</p>
 
-<div class="container">
-    <div class="brand">Tutor<span>Buddy</span></div>
-    <p class="subtitle">Join our peer learning community</p>
+    <?php if ($message): ?>
+      <div class="tb-alert"><?php echo htmlspecialchars($message); ?></div>
+    <?php endif; ?>
 
-    <?php if ($message) echo "<div class='alert'>$message</div>"; ?>
+    <form method="POST" novalidate>
+      <div class="tb-field tb-span-2">
+        <label>I want to join as</label>
+        <div class="tb-role-pills">
+          <div>
+            <input type="radio" name="role" id="role-tutor" value="tutor" <?php echo ($old['role']==='tutor')?'checked':''; ?> onclick="showForm('tutor')" required>
+            <label for="role-tutor"><i class="fa-solid fa-chalkboard-user"></i> Tutor</label>
+          </div>
+          <div>
+            <input type="radio" name="role" id="role-tutee" value="tutee" <?php echo ($old['role']==='tutee')?'checked':''; ?> onclick="showForm('tutee')" required>
+            <label for="role-tutee"><i class="fa-solid fa-graduation-cap"></i> Tutee</label>
+          </div>
+        </div>
+      </div>
 
-    <form method="POST">
-        <span class="section-label">Account Role</span>
-        <div class="radio-group">
-            <div class="radio-item">
-                <input type="radio" name="role" id="role-tutor" value="tutor" onclick="showForm('tutor')" required>
-                <label for="role-tutor"><i class="fa-solid fa-chalkboard-user"></i> Tutor</label>
-            </div>
-            <div class="radio-item">
-                <input type="radio" name="role" id="role-tutee" value="tutee" onclick="showForm('tutee')" required>
-                <label for="role-tutee"><i class="fa-solid fa-graduation-cap"></i> Tutee</label>
-            </div>
+      <div id="commonFields" class="tb-form-grid">
+        <p class="tb-section-title">Personal information</p>
+
+        <div class="tb-field tb-span-2">
+          <label for="full_name">Full name</label>
+          <input id="full_name" type="text" name="full_name" value="<?php echo tb_old('full_name', $old); ?>" placeholder="e.g. Alex Tan Wei Ming" required>
+          <span class="tb-hint">Use your official campus name.</span>
         </div>
 
-        <div id="commonFields">
-            <h3>Personal Information</h3>
-            <span class="section-label">Full Name</span>
-            <input type="text" name="full_name" placeholder="John Doe" required>
-
-            <span class="section-label">Gender</span>
-            <div class="radio-group">
-                <div class="radio-item">
-                    <input type="radio" name="gender" id="gen-m" value="Male" required>
-                    <label for="gen-m">Male</label>
-                </div>
-                <div class="radio-item">
-                    <input type="radio" name="gender" id="gen-f" value="Female" required>
-                    <label for="gen-f">Female</label>
-                </div>
+        <div class="tb-field">
+          <label>Gender</label>
+          <div class="tb-role-pills">
+            <div>
+              <input type="radio" name="gender" id="gen-m" value="Male" <?php echo ($old['gender']==='Male')?'checked':''; ?> required>
+              <label for="gen-m">Male</label>
             </div>
-
-            <span class="section-label">Email & Phone</span>
-            <input type="email" name="email" placeholder="name@imail.sunway.edu.my" required>
-            <input type="text" name="phone" placeholder="012-3456789" required>
-
-            <div style="display:grid; grid-template-columns: 2fr 1fr; gap:15px;">
-                <div>
-                    <span class="section-label">Program</span>
-                    <input type="text" name="program" placeholder="e.g. BSCS" required>
-                </div>
-                <div>
-                    <span class="section-label">Semester</span>
-                    <select name="semester" required>
-                        <option value="">Select</option>
-                        <?php for($i=1;$i<=6;$i++) echo "<option>$i</option>"; ?>
-                    </select>
-                </div>
+            <div>
+              <input type="radio" name="gender" id="gen-f" value="Female" <?php echo ($old['gender']==='Female')?'checked':''; ?> required>
+              <label for="gen-f">Female</label>
             </div>
-
-            <h3>Security</h3>
-            <div class="password-wrapper">
-                <span class="section-label">Password</span>
-                <input type="password" id="password" name="password" placeholder="Min 8 characters" required>
-                <button type="button" class="eye-btn" onclick="togglePassword('password')"><i class="fa-solid fa-eye"></i></button>
-            </div>
-            <div class="password-wrapper">
-                <span class="section-label">Confirm Password</span>
-                <input type="password" id="confirm" name="confirm_password" placeholder="Repeat password" required>
-                <button type="button" class="eye-btn" onclick="togglePassword('confirm')"><i class="fa-solid fa-eye"></i></button>
-            </div>
+          </div>
         </div>
 
-        <div id="tutorFields">
-            <h3>Tutor Credentials</h3>
-            <span class="section-label">Subjects to Mentor</span>
-            <input type="text" name="subjects" placeholder="e.g. Java, Python">
-            <span class="section-label">Previous Results</span>
-            <textarea name="results" rows="2" placeholder="List your grades for mentioned subjects"></textarea>
-            <span class="section-label">Lecturer Name</span>
-            <input type="text" name="referee" placeholder="Name of subject lecturer">
+        <div class="tb-field">
+          <label for="phone">Phone</label>
+          <input id="phone" type="tel" name="phone" value="<?php echo tb_old('phone', $old); ?>" placeholder="e.g. 012-3456789" required>
         </div>
 
-        <div id="tuteeFields">
-            <h3>Learning Goals</h3>
-            <span class="section-label">Subjects Needing Help</span>
-            <input type="text" name="subjects" placeholder="e.g. Data Structures">
-            <span class="section-label">Current Results</span>
-            <textarea name="results" rows="2" placeholder="Current standing in these subjects"></textarea>
-            <span class="section-label">Current Teacher</span>
-            <input type="text" name="subject_teacher" placeholder="Name of current teacher">
+        <div class="tb-field tb-span-2">
+          <label for="email">Campus email</label>
+          <input id="email" type="email" name="email" value="<?php echo tb_old('email', $old); ?>" placeholder="e.g. name@imail.sunway.edu.my" required>
+          <span class="tb-hint">Prefer your college email so admins can verify you.</span>
         </div>
 
-        <div id="submitButton">
-            <button type="submit" name="submit">Create Account</button>
+        <div class="tb-field">
+          <label for="program">Program</label>
+          <input id="program" type="text" name="program" value="<?php echo tb_old('program', $old); ?>" placeholder="e.g. BSc Computer Science" required>
         </div>
+
+        <div class="tb-field">
+          <label for="semester">Semester</label>
+          <select id="semester" name="semester" required>
+            <option value="">Select semester</option>
+            <?php for ($i = 1; $i <= 8; $i++): ?>
+              <option value="<?php echo $i; ?>" <?php echo ((string)$old['semester'] === (string)$i) ? 'selected' : ''; ?>><?php echo $i; ?></option>
+            <?php endfor; ?>
+          </select>
+        </div>
+
+        <p class="tb-section-title">Security</p>
+
+        <div class="tb-field">
+          <label for="password">Password</label>
+          <div class="tb-pw" data-tb-password>
+            <input id="password" type="password" name="password" placeholder="At least 8 characters" minlength="8" required>
+            <button type="button" class="tb-pw-toggle" data-tb-toggle aria-label="Show password" aria-pressed="false">
+              <i class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="tb-field">
+          <label for="confirm">Confirm password</label>
+          <div class="tb-pw" data-tb-password>
+            <input id="confirm" type="password" name="confirm_password" placeholder="Re-enter the same password" minlength="8" required>
+            <button type="button" class="tb-pw-toggle" data-tb-toggle aria-label="Show password" aria-pressed="false">
+              <i class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tutorFields" class="tb-form-grid">
+        <p class="tb-section-title">Tutor credentials</p>
+        <div class="tb-field tb-span-2">
+          <label for="tutor_subjects">Subjects you can teach</label>
+          <input id="tutor_subjects" type="text" name="subjects" placeholder="e.g. Java, Data Structures, Calculus">
+          <span class="tb-hint">Comma-separated. These power Find Tutor matching.</span>
+        </div>
+        <div class="tb-field tb-span-2">
+          <label for="tutor_results">Results / grades</label>
+          <textarea id="tutor_results" name="results" rows="2" placeholder="e.g. Java A, Data Structures A-"></textarea>
+        </div>
+        <div class="tb-field tb-span-2">
+          <label for="referee">Lecturer / referee</label>
+          <input id="referee" type="text" name="referee" placeholder="e.g. Dr. Lim Wei Hao">
+        </div>
+      </div>
+
+      <div id="tuteeFields" class="tb-form-grid">
+        <p class="tb-section-title">Learning goals</p>
+        <div class="tb-field tb-span-2">
+          <label for="tutee_subjects">Subjects you need help with</label>
+          <input id="tutee_subjects" type="text" name="subjects" placeholder="e.g. Data Structures, Statistics">
+          <span class="tb-hint">Comma-separated so tutors can match you accurately.</span>
+        </div>
+        <div class="tb-field tb-span-2">
+          <label for="tutee_results">Current standing</label>
+          <textarea id="tutee_results" name="results" rows="2" placeholder="e.g. Currently struggling with linked lists"></textarea>
+        </div>
+        <div class="tb-field tb-span-2">
+          <label for="subject_teacher">Current subject teacher</label>
+          <input id="subject_teacher" type="text" name="subject_teacher" placeholder="e.g. Ms. Priya Nair">
+        </div>
+      </div>
+
+      <div id="submitButton">
+        <button type="submit" name="submit" class="tb-btn tb-btn-primary">Create account</button>
+      </div>
     </form>
 
-    <div class="login-link">
-        Already have an account? <a href="login.php">Sign in</a>
+    <div class="tb-auth-links">
+      Already registered? <a href="login.php">Sign in</a>
     </div>
-</div>
+  </div>
 
+  <script src="../assets/js/forms.js"></script>
+  <script>
+    function showForm(role) {
+      var common = document.getElementById('commonFields');
+      var tutor = document.getElementById('tutorFields');
+      var tutee = document.getElementById('tuteeFields');
+      var submit = document.getElementById('submitButton');
+      common.classList.add('is-open');
+      submit.classList.add('is-open');
+      tutor.classList.toggle('is-open', role === 'tutor');
+      tutee.classList.toggle('is-open', role === 'tutee');
+      tutor.querySelectorAll('input, textarea').forEach(function (el) {
+        el.disabled = role !== 'tutor';
+        if (role === 'tutor') el.setAttribute('name', el.getAttribute('data-name') || el.name);
+      });
+      tutee.querySelectorAll('input, textarea').forEach(function (el) {
+        el.disabled = role !== 'tutee';
+      });
+    }
+    <?php if ($old['role']): ?>
+    showForm(<?php echo json_encode($old['role']); ?>);
+    <?php endif; ?>
+  </script>
 </body>
 </html>
