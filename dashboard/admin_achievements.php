@@ -24,7 +24,7 @@ $sql1 = "
     FROM tutor_evaluations te
     JOIN users u ON te.tutor_id = u.user_id
     WHERE u.is_approved = 1
-    GROUP BY u.user_id
+    GROUP BY u.user_id, u.full_name, u.program, u.profile_image
     HAVING COUNT(te.session_id) > 0
     ORDER BY metric_val DESC
     LIMIT 10
@@ -43,7 +43,7 @@ $sql2 = "
     FROM tutor_sessions s
     JOIN users u ON s.tutor_id = u.user_id
     WHERE u.is_approved = 1 AND s.status = 'completed' AND IFNULL(s.attendance_status, 'present') = 'present'
-    GROUP BY u.user_id
+    GROUP BY u.user_id, u.full_name, u.program, u.profile_image
     HAVING metric_val > 0
     ORDER BY metric_val DESC
     LIMIT 10
@@ -84,7 +84,7 @@ $sql4 = "
     FROM tutee_evaluations te
     JOIN users u ON te.tutee_id = u.user_id
     WHERE u.is_approved = 1
-    GROUP BY u.user_id
+    GROUP BY u.user_id, u.full_name, u.program, u.profile_image
     HAVING COUNT(te.session_id) > 0
     ORDER BY metric_val DESC
     LIMIT 10

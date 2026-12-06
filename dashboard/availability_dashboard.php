@@ -69,7 +69,7 @@ if ($role === 'tutor') {
         $sql .= " AND ts.subject LIKE ?";
     }
 
-    $sql .= " GROUP BY u.user_id";
+    $sql .= " GROUP BY u.user_id, u.full_name, u.program, u.profile_image";
 
     $stmt = $conn->prepare($sql);
 
