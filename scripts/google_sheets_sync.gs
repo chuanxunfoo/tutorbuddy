@@ -18,7 +18,8 @@
 var SHEET_HEADERS = {
   Users: ['Action', 'User ID', 'Full Name', 'Email', 'Role', 'Program', 'Semester', 'Approved', 'Logged At'],
   Requests: ['Action', 'Request ID', 'Tutee ID', 'Tutor ID', 'Subject', 'Date', 'Start', 'End', 'Status', 'Type', 'Logged At'],
-  Sessions: ['Action', 'Session ID', 'Group ID', 'Tutor ID', 'Tutee ID', 'Subject', 'Date', 'Start', 'End', 'Venue', 'Status', 'Logged At']
+  Sessions: ['Action', 'Session ID', 'Group ID', 'Tutor ID', 'Tutee ID', 'Subject', 'Date', 'Start', 'End', 'Venue', 'Status', 'Logged At'],
+  ExamResults: ['Action', 'Role', 'User ID', 'Peer ID', 'Subject', 'Program', 'Exam', 'Pre Grade', 'Post Grade', 'Hours', 'Exam Date', 'Logged At']
 };
 
 function doPost(e) {

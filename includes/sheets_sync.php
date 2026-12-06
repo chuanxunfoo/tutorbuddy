@@ -97,3 +97,20 @@ function tb_sheets_log_session($action, $sess) {
         date('Y-m-d H:i:s'),
     ));
 }
+
+function tb_sheets_log_exam($action, $exam) {
+    return tb_sheets_push('ExamResults', array(
+        $action,
+        isset($exam['role']) ? $exam['role'] : '',
+        isset($exam['user_id']) ? $exam['user_id'] : '',
+        isset($exam['peer_id']) ? $exam['peer_id'] : '',
+        isset($exam['subject']) ? $exam['subject'] : '',
+        isset($exam['program']) ? $exam['program'] : '',
+        isset($exam['exam_name']) ? $exam['exam_name'] : '',
+        isset($exam['pre_grade']) ? $exam['pre_grade'] : '',
+        isset($exam['post_grade']) ? $exam['post_grade'] : '',
+        isset($exam['hours']) ? $exam['hours'] : '',
+        isset($exam['exam_date']) ? $exam['exam_date'] : '',
+        date('Y-m-d H:i:s'),
+    ));
+}

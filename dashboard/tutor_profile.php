@@ -33,9 +33,64 @@ if (isset($_POST['upload_photo']) && isset($_FILES['profile_image'])) {
 }
 
 /* =========================
+   UPDATE PROFILE DETAILS
+========================= */
+if (isset($_POST['save_profile'])) {
+    require_once __DIR__ . '/../includes/sheets_sync.php';
+    $full_name = trim($_POST['full_name']);
+    $phone     = trim($_POST['phone']);
+    $program   = trim($_POST['program']);
+    $semester  = trim($_POST['semester']);
+    $gender    = trim($_POST['gender']);
+    $referee   = trim($_POST['referee']);
+    $results   = trim($_POST['results']);
+    $subjects  = trim($_POST['subjects']);
+
+    $upd = $conn->prepare("UPDATE users SET full_name=?, phone=?, program=?, semester=?, gender=? WHERE user_id=?");
+    $upd->bind_param("sssssi", $full_name, $phone, $program, $semester, $gender, $user_id);
+    $upd->execute();
+    $upd->close();
+
+    $chk = $conn->prepare("SELECT COUNT(*) FROM tutor_details WHERE user_id=?");
+    $chk->bind_param("i", $user_id);
+    $chk->execute();
+    $chk->bind_result($tdCount);
+    $chk->fetch();
+    $chk->close();
+    if ((int)$tdCount > 0) {
+        $td = $conn->prepare("UPDATE tutor_details SET referee=?, results=?, subjects=? WHERE user_id=?");
+        $td->bind_param("sssi", $referee, $results, $subjects, $user_id);
+        $td->execute();
+        $td->close();
+    } else {
+        $td = $conn->prepare("INSERT INTO tutor_details (user_id, subjects, results, referee, preferred_tutee) VALUES (?, ?, ?, ?, '')");
+        $td->bind_param("isss", $user_id, $subjects, $results, $referee);
+        $td->execute();
+        $td->close();
+    }
+    if (function_exists('tb_sync_tutor_subjects')) {
+        tb_sync_tutor_subjects($conn, $user_id, $subjects);
+    } else {
+        require_once __DIR__ . '/../includes/booking_helpers.php';
+        tb_sync_tutor_subjects($conn, $user_id, $subjects);
+    }
+
+    tb_sheets_log_user('profile_updated', array(
+        'user_id' => $user_id, 'full_name' => $full_name, 'email' => '', 'role' => 'tutor',
+        'program' => $program, 'semester' => $semester, 'is_approved' => 1
+    ));
+
+    $_SESSION['full_name'] = $full_name;
+    header("Location: tutor_profile.php?success=profile");
+    exit();
+}
+
+/* =========================
    SUBMIT EXAM RESULT
 ========================= */
 if (isset($_POST['submit_exam_result'])) {
+    require_once __DIR__ . '/../includes/sheets_sync.php';
+
     $tutor_id   = $user_id;
     $subject    = trim($_POST['subject']);
     $exam_name  = trim($_POST['exam_name']);
@@ -66,6 +121,14 @@ if (isset($_POST['submit_exam_result'])) {
     $insertStmt->bind_param("isssssds", $tutor_id, $subject, $program_val, $exam_name, $pre_grade, $post_grade, $total_hours, $exam_date);
     $insertStmt->execute();
     $insertStmt->close();
+
+    if (function_exists('tb_sheets_log_exam')) {
+        tb_sheets_log_exam('tutor_result', array(
+            'role' => 'tutor', 'user_id' => $tutor_id, 'peer_id' => '', 'subject' => $subject,
+            'program' => $program_val, 'exam_name' => $exam_name, 'pre_grade' => $pre_grade,
+            'post_grade' => $post_grade, 'hours' => $total_hours, 'exam_date' => $exam_date
+        ));
+    }
     
     header("Location: tutor_profile.php?success=result");
     exit();
@@ -81,12 +144,30 @@ $stmt->bind_result($full_name, $gender, $email, $phone, $program, $semester, $pr
 $stmt->fetch();
 $stmt->close();
 
-$details = $conn->prepare("SELECT referee, results FROM tutor_details WHERE user_id=?");
+$details = $conn->prepare("SELECT referee, results, subjects FROM tutor_details WHERE user_id=?");
 $details->bind_param("i", $user_id);
 $details->execute();
-$details->bind_result($referee, $result_pre);
+$details->bind_result($referee, $result_pre, $subjects_csv);
 $details->fetch();
 $details->close();
+$referee = $referee ?: '';
+$result_pre = $result_pre ?: '';
+$subjects_csv = $subjects_csv ?: '';
+if ($subjects_csv === '') {
+    $subjects_csv = implode(', ', function_exists('tb_tutor_subjects') ? tb_tutor_subjects($conn, $user_id) : array());
+}
+
+$exam_history = array();
+$eh = $conn->prepare("SELECT subject, exam_name, exam_date, pre_grade, post_grade, total_hours_upto_exam FROM tutor_exam_results WHERE tutor_id=? ORDER BY exam_date DESC, exam_result_id DESC LIMIT 8");
+if ($eh) {
+    $eh->bind_param("i", $user_id);
+    $eh->execute();
+    $eh->bind_result($eh_sub, $eh_name, $eh_date, $eh_pre, $eh_post, $eh_hrs);
+    while ($eh->fetch()) {
+        $exam_history[] = array($eh_sub, $eh_name, $eh_date, $eh_pre, $eh_post, $eh_hrs);
+    }
+    $eh->close();
+}
 
 /* =========================
    AVAILABILITY & DATES LOGIC
@@ -276,7 +357,11 @@ $profileImg = $profile_image ? "../uploads/profile/".$profile_image : "../assets
 <?php if(isset($_GET['success'])): ?>
     <div class="alert-toast" id="autoAlert">
         <i class="fa-solid fa-circle-check"></i>
-        <span><?php echo $_GET['success'] == 'photo' ? 'Profile photo updated successfully!' : 'Exam milestone successfully recorded!'; ?></span>
+        <span><?php
+            if ($_GET['success'] === 'photo') echo 'Profile photo updated successfully!';
+            elseif ($_GET['success'] === 'profile') echo 'Profile saved to the database!';
+            else echo 'Exam milestone successfully recorded!';
+        ?></span>
     </div>
 <?php endif; ?>
 
@@ -344,33 +429,56 @@ $profileImg = $profile_image ? "../uploads/profile/".$profile_image : "../assets
             </div>
 
             <div class="card-info">
-                <h3 class="card-title"><i class="fa-solid fa-address-card"></i> Personal Information</h3>
-                <div class="grid-info">
-                    <div class="info-group">
-                        <div class="info-icon icon-name"><i class="fa-solid fa-user"></i></div>
-                        <div class="info-text"><label>Full Name</label><p><?php echo htmlspecialchars($full_name); ?></p></div>
+                <h3 class="card-title"><i class="fa-solid fa-address-card"></i> Edit profile</h3>
+                <form method="post" class="tb-form-grid" style="margin-top:0.5rem;">
+                    <div class="tb-field">
+                        <label for="full_name">Full name</label>
+                        <input id="full_name" type="text" name="full_name" value="<?php echo htmlspecialchars($full_name); ?>" placeholder="e.g. Alex Tan Wei Ming" required>
                     </div>
-                    <div class="info-group">
-                        <div class="info-icon icon-email"><i class="fa-solid fa-envelope"></i></div>
-                        <div class="info-text"><label>Email Address</label><p><?php echo htmlspecialchars($email); ?></p></div>
+                    <div class="tb-field">
+                        <label for="phone">Phone</label>
+                        <input id="phone" type="text" name="phone" value="<?php echo htmlspecialchars($phone); ?>" placeholder="e.g. 012-3456789" required>
                     </div>
-                    <div class="info-group">
-                        <div class="info-icon icon-prog"><i class="fa-solid fa-graduation-cap"></i></div>
-                        <div class="info-text"><label>Degree Program</label><p><?php echo htmlspecialchars($program); ?></p></div>
+                    <div class="tb-field tb-span-2">
+                        <label>Email (read-only)</label>
+                        <input type="text" value="<?php echo htmlspecialchars($email); ?>" disabled>
+                        <span class="tb-hint">Contact admin if you need to change email.</span>
                     </div>
-                    <div class="info-group">
-                        <div class="info-icon icon-phone"><i class="fa-solid fa-phone"></i></div>
-                        <div class="info-text"><label>Contact Number</label><p><?php echo htmlspecialchars($phone); ?></p></div>
+                    <div class="tb-field">
+                        <label for="program">Program</label>
+                        <input id="program" type="text" name="program" value="<?php echo htmlspecialchars($program); ?>" placeholder="e.g. BSc Computer Science" required>
                     </div>
-                    <div class="info-group">
-                        <div class="info-icon icon-ref"><i class="fa-solid fa-chalkboard-user"></i></div>
-                        <div class="info-text"><label>Recommending Lecturer</label><p><?php echo htmlspecialchars($referee); ?></p></div>
+                    <div class="tb-field">
+                        <label for="semester">Semester</label>
+                        <select id="semester" name="semester" required>
+                            <?php for ($i=1;$i<=8;$i++): ?>
+                            <option value="<?php echo $i; ?>" <?php echo ((string)$semester===(string)$i)?'selected':''; ?>><?php echo $i; ?></option>
+                            <?php endfor; ?>
+                        </select>
                     </div>
-                    <div class="info-group">
-                        <div class="info-icon icon-gender"><i class="fa-solid fa-venus-mars"></i></div>
-                        <div class="info-text"><label>Gender</label><p><?php echo htmlspecialchars($gender); ?></p></div>
+                    <div class="tb-field">
+                        <label for="gender">Gender</label>
+                        <select id="gender" name="gender" required>
+                            <option value="Male" <?php echo $gender==='Male'?'selected':''; ?>>Male</option>
+                            <option value="Female" <?php echo $gender==='Female'?'selected':''; ?>>Female</option>
+                        </select>
                     </div>
-                </div>
+                    <div class="tb-field">
+                        <label for="referee">Recommending lecturer</label>
+                        <input id="referee" type="text" name="referee" value="<?php echo htmlspecialchars($referee); ?>" placeholder="e.g. Dr. Lim Wei Hao">
+                    </div>
+                    <div class="tb-field tb-span-2">
+                        <label for="subjects">Subjects you teach</label>
+                        <input id="subjects" type="text" name="subjects" value="<?php echo htmlspecialchars($subjects_csv); ?>" placeholder="e.g. Java, Data Structures, Calculus">
+                    </div>
+                    <div class="tb-field tb-span-2">
+                        <label for="results">Academic standing / grades</label>
+                        <textarea id="results" name="results" rows="2" placeholder="e.g. Java A, Data Structures A-"><?php echo htmlspecialchars($result_pre); ?></textarea>
+                    </div>
+                    <div class="tb-span-2">
+                        <button type="submit" name="save_profile" class="tb-btn tb-btn-primary" value="1"><i class="fa-solid fa-floppy-disk"></i> Save profile</button>
+                    </div>
+                </form>
             </div>
         </div>
 
@@ -382,42 +490,60 @@ $profileImg = $profile_image ? "../uploads/profile/".$profile_image : "../assets
                         <div class="full-row">
                             <label>Mentorship Subject</label>
                             <select name="subject" required>
-                                <option value="" disabled selected>Select Subject...</option>
+                                <option value="" disabled selected>Select subject…</option>
                                 <?php
+                                $subOpts = array();
+                                foreach (explode(',', $subjects_csv) as $s) { $s=trim($s); if($s!=='') $subOpts[$s]=true; }
                                 $res = $conn->prepare("SELECT DISTINCT subject FROM tutor_sessions WHERE tutor_id=?");
                                 $res->bind_param("i", $user_id);
                                 $res->execute();
                                 $res->bind_result($sub);
-                                while($res->fetch()) echo "<option value='".htmlspecialchars($sub)."'>".htmlspecialchars($sub)."</option>";
+                                while($res->fetch()) $subOpts[$sub]=true;
                                 $res->close();
+                                foreach (array_keys($subOpts) as $sub) echo "<option value='".htmlspecialchars($sub)."'>".htmlspecialchars($sub)."</option>";
                                 ?>
                             </select>
                         </div>
                         <div>
-                            <label>Assessment Title</label>
-                            <input type="text" name="exam_name" placeholder="e.g. Midterm 1" required>
+                            <label>Assessment title</label>
+                            <input type="text" name="exam_name" placeholder="e.g. Midterm 1 / Final Exam" required>
                         </div>
                         <div>
-                            <label>Date of Assessment</label>
+                            <label>Date of assessment</label>
                             <input type="date" name="exam_date" required>
                         </div>
                         <div>
-                            <label>Initial Grade (Before)</label>
+                            <label>Initial grade (before)</label>
                             <select name="pre_grade" required>
-                                <option value="" disabled selected>Select Grade...</option>
+                                <option value="" disabled selected>Select grade…</option>
                                 <?php $gs = array('A+','A','B+','B','C+','C','D+','D','F'); foreach($gs as $g) echo "<option value='$g'>$g</option>"; ?>
                             </select>
                         </div>
                         <div>
-                            <label>Final Grade (After)</label>
+                            <label>Final grade (after)</label>
                             <select name="post_grade" required>
-                                <option value="" disabled selected>Select Grade...</option>
+                                <option value="" disabled selected>Select grade…</option>
                                 <?php foreach($gs as $g) echo "<option value='$g'>$g</option>"; ?>
                             </select>
                         </div>
                     </div>
-                    <button type="submit" name="submit_exam_result" class="btn-save-result"><i class="fa-solid fa-upload" style="margin-right:8px;"></i> Submit Official Result</button>
+                    <button type="submit" name="submit_exam_result" class="btn-save-result"><i class="fa-solid fa-upload" style="margin-right:8px;"></i> Submit official result</button>
                 </form>
+                <?php if (!empty($exam_history)): ?>
+                <div style="margin-top:1.25rem; position:relative; z-index:1;">
+                    <h4 style="margin:0 0 0.6rem; font-size:0.95rem;">Your recent results</h4>
+                    <div style="display:grid; gap:0.5rem;">
+                        <?php foreach ($exam_history as $row): ?>
+                        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:0.7rem 0.85rem;font-size:0.86rem;color:#0f172a;">
+                            <strong><?php echo htmlspecialchars($row[0]); ?></strong> · <?php echo htmlspecialchars($row[1]); ?>
+                            <span style="color:#64748b;"> · <?php echo htmlspecialchars($row[2]); ?></span><br>
+                            <?php echo htmlspecialchars($row[3]); ?> → <strong><?php echo htmlspecialchars($row[4]); ?></strong>
+                            <span style="color:#64748b;"> · <?php echo number_format((float)$row[5],1); ?>h tutoring</span>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <?php endif; ?>
             </div>
 
             <div class="card-availability">

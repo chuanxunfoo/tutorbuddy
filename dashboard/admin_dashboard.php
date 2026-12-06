@@ -213,6 +213,7 @@ if ($res3) {
             <a href="admin_users.php" class="nav-item"><i class="fa-solid fa-users"></i> <span>Manage Users</span></a>
             <a href="admin_sessions.php" class="nav-item"><i class="fa-solid fa-calendar-check"></i> <span>Sessions</span></a>
             <a href="admin_reports.php" class="nav-item"><i class="fa-solid fa-file-lines"></i> <span>Reports</span></a>
+            <a href="admin_results.php" class="nav-item"><i class="fa-solid fa-chart-line"></i> <span>Exam Results</span></a>
             <a href="admin_data.php" class="nav-item"><i class="fa-solid fa-shield-halved"></i> <span>Data Control</span></a>
             <a href="admin_evaluation.php" class="nav-item"><i class="fa-solid fa-star"></i> <span>Evaluations</span></a>
             <a href="admin_achievements.php" class="nav-item"><i class="fa-solid fa-trophy"></i> <span>Achievements</span></a>

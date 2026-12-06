@@ -318,18 +318,50 @@ h1, h2, h3, .tb-display {
   background: linear-gradient(180deg, #0f2f2b 0%, #123833 55%, #0c2421 100%) !important;
   border-right: 1px solid rgba(255,255,255,0.06) !important;
 }
-.sidebar .logo, .sidebar .brand, .sidebar h2, .sidebar .logo-text {
+.sidebar,
+.sidebar * {
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+.sidebar .logo,
+.sidebar .brand,
+.sidebar h2,
+.sidebar .logo-text,
+.sidebar .brand-text {
   font-family: var(--tb-display) !important;
   letter-spacing: -0.02em;
+  color: #ffffff !important;
+}
+.sidebar a:hover,
+.sidebar .nav-item:hover,
+.sidebar .nav-item.active {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+.sidebar .nav-item.active,
+.sidebar a.active {
+  background: rgba(125, 211, 199, 0.18) !important;
+  color: #ffffff !important;
 }
 .main-content, .content, .dashboard-content {
   background: transparent !important;
+  color: var(--tb-ink) !important;
 }
-.stat-card, .card, .session-card, .request-card, .profile-card, .info-card {
+.main-content h1, .main-content h2, .main-content h3,
+.main-content .page-title, .main-content .card-title {
+  color: var(--tb-ink) !important;
+}
+.main-content p, .main-content label, .main-content small,
+.main-content .text-muted, .main-content .subtitle {
+  color: var(--tb-muted) !important;
+}
+.stat-card, .card, .session-card, .request-card, .profile-card, .info-card,
+.card-info, .card-availability, .card-identity {
   border-radius: 18px !important;
   border: 1px solid var(--tb-line) !important;
   box-shadow: var(--tb-shadow) !important;
   backdrop-filter: blur(6px);
+  background: #fff !important;
+  color: var(--tb-ink) !important;
 }
 .btn, button.btn-primary, .btn-primary, a.btn-primary {
   border-radius: 999px !important;
@@ -338,6 +370,49 @@ h1, h2, h3, .tb-display {
   border-radius: 999px !important;
   font-weight: 700 !important;
   letter-spacing: 0.02em;
+}
+
+/* Exam / dark action cards → readable light forms */
+.card-action {
+  background: #ffffff !important;
+  color: var(--tb-ink) !important;
+  border: 1px solid var(--tb-line) !important;
+  box-shadow: var(--tb-shadow) !important;
+}
+.card-action::before { display: none !important; }
+.card-action h3,
+.card-action label,
+.card-action p {
+  color: var(--tb-ink) !important;
+}
+.card-action .exam-form-grid label {
+  color: var(--tb-muted) !important;
+}
+.card-action .exam-form-grid select,
+.card-action .exam-form-grid input,
+.card-action select,
+.card-action input,
+.card-action textarea {
+  background: #fff !important;
+  color: var(--tb-ink) !important;
+  border: 1.5px solid var(--tb-line) !important;
+}
+.card-action .exam-form-grid select option {
+  background: #fff !important;
+  color: var(--tb-ink) !important;
+}
+.card-action input::-webkit-calendar-picker-indicator {
+  filter: none !important;
+}
+
+/* Availability slots */
+.scheduler-card, .slot, .time-slot-btn {
+  border-radius: 12px !important;
+}
+.slot.active, .slot.selected, .time-slot.active {
+  background: var(--tb-accent-soft) !important;
+  color: var(--tb-accent-deep) !important;
+  border-color: var(--tb-accent) !important;
 }
 
 /* Connect / booking clarity */
