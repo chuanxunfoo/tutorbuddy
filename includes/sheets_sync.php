@@ -1,7 +1,7 @@
 <?php
 /**
  * Auto-push booking events to a Google Sheet via Apps Script Web App.
- * Set SHEETS_WEBHOOK_URL in .env after deploying scripts/google_sheets_sync.gs
+ * Set SHEETS_WEBHOOK_URL + SHEETS_SYNC_ENABLED=true after deploying google_sheets_sync.gs
  */
 require_once dirname(__DIR__) . '/config/env.php';
 tb_load_env();
@@ -12,31 +12,64 @@ function tb_sheets_enabled() {
     return in_array($flag, array('1', 'true', 'yes', 'on'), true) && $url !== '';
 }
 
-function tb_sheets_push($sheet, array $row) {
+/**
+ * Push one row. Returns array: ok (bool), http (int), body (string), error (string)
+ */
+function tb_sheets_push_detailed($sheet, array $row) {
+    $result = array('ok' => false, 'http' => 0, 'body' => '', 'error' => '');
+
     if (!tb_sheets_enabled()) {
-        return false;
+        $result['error'] = 'Sheets sync is disabled or SHEETS_WEBHOOK_URL is empty.';
+        return $result;
     }
 
-    $url = tb_env('SHEETS_WEBHOOK_URL');
+    $url = trim((string)tb_env('SHEETS_WEBHOOK_URL', ''));
     $payload = json_encode(array(
         'sheet' => $sheet,
-        'row' => $row,
+        'row' => array_values($row),
         'ts' => date('c'),
     ));
 
-    // Prefer cURL when available
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_HTTPHEADER, array('Content-Type: application/json'));
         curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 4);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-        @curl_exec($ch);
-        $ok = (curl_errno($ch) === 0);
+        // Keep POST body across Google's 301/302 redirects
+        if (defined('CURL_REDIR_POST_ALL')) {
+            curl_setopt($ch, CURLOPT_POSTREDIR, CURL_REDIR_POST_ALL);
+        } else {
+            curl_setopt($ch, CURLOPT_POSTREDIR, 7);
+        }
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        $body = curl_exec($ch);
+        $errno = curl_errno($ch);
+        $err = curl_error($ch);
+        $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
-        return $ok;
+
+        $result['http'] = $http;
+        $result['body'] = is_string($body) ? $body : '';
+        if ($errno !== 0) {
+            $result['error'] = $err !== '' ? $err : ('cURL error ' . $errno);
+            return $result;
+        }
+        // Apps Script often returns 200 with {"ok":true}
+        if ($http >= 200 && $http < 300) {
+            $decoded = json_decode($result['body'], true);
+            if (is_array($decoded) && isset($decoded['ok']) && !$decoded['ok']) {
+                $result['error'] = isset($decoded['error']) ? $decoded['error'] : 'Apps Script returned ok=false';
+                return $result;
+            }
+            $result['ok'] = true;
+            return $result;
+        }
+        $result['error'] = 'HTTP ' . $http . ' from Google webhook';
+        return $result;
     }
 
     $ctx = stream_context_create(array(
@@ -44,11 +77,22 @@ function tb_sheets_push($sheet, array $row) {
             'method' => 'POST',
             'header' => "Content-Type: application/json\r\n",
             'content' => $payload,
-            'timeout' => 4,
+            'timeout' => 20,
             'ignore_errors' => true,
         ),
     ));
-    return @file_get_contents($url, false, $ctx) !== false;
+    $body = @file_get_contents($url, false, $ctx);
+    $result['body'] = is_string($body) ? $body : '';
+    $result['ok'] = ($body !== false);
+    if (!$result['ok']) {
+        $result['error'] = 'file_get_contents failed talking to webhook';
+    }
+    return $result;
+}
+
+function tb_sheets_push($sheet, array $row) {
+    $r = tb_sheets_push_detailed($sheet, $row);
+    return !empty($r['ok']);
 }
 
 function tb_sheets_log_user($action, $user) {
