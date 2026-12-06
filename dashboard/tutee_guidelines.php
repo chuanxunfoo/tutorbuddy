@@ -14,6 +14,7 @@ $tutee_id = (int)$_SESSION['user_id'];
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tutee Guidelines | TutorBuddy</title>
@@ -266,7 +267,7 @@ $tutee_id = (int)$_SESSION['user_id'];
             <div class="guide-card">
                 <div class="icon-box icon-purple"><i class="fa-solid fa-calendar-check"></i></div>
                 <h3>6. Allowed Timeframes</h3>
-                <p>Sessions are permitted only during regular academic hours: <strong>Mondayâ€“Friday, 8:30 AM â€“ 4:30 PM</strong>.</p>
+                <p>Sessions are permitted only during regular academic hours: <strong>Monday¨CFriday, 8:30 AM ¨C 4:30 PM</strong>.</p>
             </div>
 
             <div class="guide-card">

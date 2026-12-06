@@ -99,6 +99,7 @@ $stmt->bind_result($uid, $name, $email, $role, $program, $semester, $phone, $gen
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <title>User Management | TutorBuddy Admin</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">

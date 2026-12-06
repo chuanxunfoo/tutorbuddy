@@ -22,7 +22,7 @@ $active_requests = array();
 $archived_requests = array();
 $notification_count = 0; // NEW: Track if tutor has updated any request statuses
 
-// Using Intelligent Subquery to link the request to the actual modified session
+// Status sync runs in config/db.php; join by session_id (exact) for consistent dashboards
 $stmt = $conn->prepare("
     SELECT 
         tr.request_id,
@@ -41,14 +41,18 @@ $stmt = $conn->prepare("
         ts.venue
     FROM tutor_requests tr
     LEFT JOIN users u ON u.user_id = tr.tutor_id
-    LEFT JOIN tutor_sessions ts ON ts.session_id = (
-        SELECT session_id FROM tutor_sessions s
-        WHERE s.tutee_id = tr.tutee_id 
-          AND s.tutor_id = tr.tutor_id 
-          AND s.subject = tr.subject
-          AND tr.status != 'pending' -- Only look for a session if the request isn't pending anymore
-        ORDER BY ABS(DATEDIFF(s.session_date, tr.preferred_date)) ASC
-        LIMIT 1
+    LEFT JOIN tutor_sessions ts ON (
+        (tr.session_id IS NOT NULL AND ts.session_id = tr.session_id)
+        OR (
+            tr.session_id IS NULL
+            AND ts.tutor_id = tr.tutor_id
+            AND ts.tutee_id = tr.tutee_id
+            AND ts.subject = tr.subject
+            AND ts.session_date = tr.preferred_date
+            AND ts.start_time = tr.preferred_start
+            AND ts.end_time = tr.preferred_end
+            AND ts.status != 'cancelled'
+        )
     )
     WHERE tr.tutee_id = ?
     ORDER BY tr.created_at DESC
@@ -58,10 +62,7 @@ $stmt->bind_param("i", $tutee_id);
 $stmt->execute();
 $stmt->bind_result($rid, $sub, $req_st, $p_date, $p_start, $p_end, $created, $tutor_name, $tutor_img, $sess_st, $sess_date, $sess_start, $sess_end, $sess_venue);
 
-$current_datetime = date('Y-m-d H:i:s');
-
 while ($stmt->fetch()) {
-    // If it's a pending request, there is no session date yet, so strictly use the requested date
     if ($req_st === 'pending') {
         $final_date = $p_date;
         $final_start = $p_start;
@@ -69,25 +70,11 @@ while ($stmt->fetch()) {
         $final_venue = "To Be Determined";
         $true_status = 'pending';
     } else {
-        // Override requested times with actual session times if modified by tutor
         $final_date = $sess_date ? $sess_date : $p_date;
         $final_start = $sess_start ? $sess_start : $p_start;
         $final_end = $sess_end ? $sess_end : $p_end;
         $final_venue = $sess_venue ? $sess_venue : "TBD";
-        // Determine the true status: if a session exists, its status overrides the request status
         $true_status = $sess_st ? $sess_st : $req_st;
-    }
-
-    $req_end_datetime = $final_date . ' ' . $final_end;
-
-    // INTELLIGENT TIME CHECK:
-    // If the session end time has passed in Malaysia time...
-    if ($req_end_datetime < $current_datetime) {
-        // And it wasn't explicitly cancelled or rejected...
-        if ($true_status !== 'rejected' && $true_status !== 'cancelled') {
-            // Force it to be Completed (or Expired if it was still pending)
-            $true_status = ($true_status === 'pending') ? 'expired' : 'completed';
-        }
     }
 
     $req = array(
@@ -121,6 +108,7 @@ $stmt->close();
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Requests | TutorBuddy</title>

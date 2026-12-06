@@ -96,6 +96,7 @@ if ($res4) { while ($row = $res4->fetch_assoc()) { $tuteesTopRated[] = $row; } }
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <title>Achievement Board | TutorBuddy Admin</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">

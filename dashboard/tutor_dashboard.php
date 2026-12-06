@@ -35,15 +35,10 @@ $subStmt->close();
 
 $profileImg = !empty($profile_image) ? "../uploads/profile/" . $profile_image . '?t=' . time() : "../assets/default_profile.png";
 
-// 3. Stats Function (UPDATED: Uses PHP's strict Malaysia date, not CURDATE())
-function countSessions($conn, $tutor_id, $condition) {
-    $res = $conn->query("SELECT COUNT(DISTINCT IFNULL(group_id, session_id)) AS total FROM tutor_sessions WHERE tutor_id = $tutor_id $condition");
-    return ($res && $row = $res->fetch_assoc()) ? $row['total'] : 0;
-}
-
-$upcoming_count  = countSessions($conn, $tutor_id, "AND status='scheduled' AND session_date >= '$malaysia_today'");
-$today_count      = countSessions($conn, $tutor_id, "AND status='scheduled' AND session_date = '$malaysia_today'");
-$completed_count = countSessions($conn, $tutor_id, "AND status='completed'");
+// 3. Stats — shared helper so tutor/tutee/admin stay aligned
+$upcoming_count  = tb_count_sessions($conn, 'tutor', $tutor_id, "AND status='scheduled' AND session_date >= '$malaysia_today'");
+$today_count      = tb_count_sessions($conn, 'tutor', $tutor_id, "AND status='scheduled' AND session_date = '$malaysia_today'");
+$completed_count = tb_count_sessions($conn, 'tutor', $tutor_id, "AND status='completed'");
 
 // 4. Fetch Upcoming Sessions & Group Them Intelligence (UPDATED TO BYPASS MYSQL CURDATE)
 $stmt = $conn->prepare("
@@ -99,6 +94,7 @@ $sessions = array_slice(array_values($grouped_sessions), 0, 5);
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tutor Dashboard | TutorBuddy</title>

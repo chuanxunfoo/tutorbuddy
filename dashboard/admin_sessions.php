@@ -192,11 +192,15 @@ if (isset($_POST['add_tutee'])) {
     $s_res = $conn->query("SELECT * FROM tutor_sessions WHERE session_id=$base_sid");
     if ($s_res->num_rows > 0) {
         $base = $s_res->fetch_assoc(); $gid = $base['group_id'];
-        if (!$gid) { $gid = time(); $conn->query("UPDATE tutor_sessions SET group_id=$gid WHERE session_id=$base_sid"); }
-        $ins = $conn->prepare("INSERT INTO tutor_sessions (group_id, session_date, start_time, end_time, venue, status, subject, tutor_id, tutee_id) VALUES (?,?,?,?,?,?,?,?,?)");
-        $status = 'scheduled'; 
-        $ins->bind_param("issssssii", $gid, $base['session_date'], $base['start_time'], $base['end_time'], $base['venue'], $status, $base['subject'], $base['tutor_id'], $new_tutee_id);
-        $ins->execute(); $message = "Student successfully added to session.";
+        if (tb_has_booking_conflict($conn, (int)$base['tutor_id'], $new_tutee_id, $base['session_date'], $base['start_time'], $base['end_time'], $base_sid)) {
+            $message = "Cannot add student — time conflict with an existing session or pending request.";
+        } else {
+            if (!$gid) { $gid = time(); $conn->query("UPDATE tutor_sessions SET group_id=$gid WHERE session_id=$base_sid"); }
+            $ins = $conn->prepare("INSERT INTO tutor_sessions (group_id, session_date, start_time, end_time, venue, status, subject, tutor_id, tutee_id) VALUES (?,?,?,?,?,?,?,?,?)");
+            $status = 'scheduled'; 
+            $ins->bind_param("issssssii", $gid, $base['session_date'], $base['start_time'], $base['end_time'], $base['venue'], $status, $base['subject'], $base['tutor_id'], $new_tutee_id);
+            $ins->execute(); $message = "Student successfully added to session.";
+        }
     }
 }
 
@@ -213,17 +217,30 @@ if (isset($_POST['create_session'])) {
         $message = "Please select at least one tutee.";
     } elseif (count($tutee_ids) > 10) {
         $message = "A group cannot exceed 10 tutees.";
+    } elseif (strtotime($end) <= strtotime($start)) {
+        $message = "End time must be after start time.";
     } else {
-        $group_id = (count($tutee_ids) > 1) ? time() : NULL;
-        $status = 'scheduled';
-        $stmt = $conn->prepare("INSERT INTO tutor_sessions (group_id, session_date, start_time, end_time, venue, status, subject, tutor_id, tutee_id) VALUES (?,?,?,?,?,?,?,?,?)");
+        $blocked = false;
         foreach ($tutee_ids as $t_id) {
-            $t_id_int = (int)$t_id;
-            $stmt->bind_param("issssssii", $group_id, $date, $start, $end, $venue, $status, $subject, $tutor_id, $t_id_int);
-            $stmt->execute();
+            if (tb_has_booking_conflict($conn, $tutor_id, (int)$t_id, $date, $start, $end)) {
+                $blocked = true;
+                break;
+            }
         }
-        $stmt->close();
-        $message = "Session created successfully.";
+        if ($blocked) {
+            $message = "Time conflict detected for tutor or one of the selected students.";
+        } else {
+            $group_id = (count($tutee_ids) > 1) ? time() : NULL;
+            $status = 'scheduled';
+            $stmt = $conn->prepare("INSERT INTO tutor_sessions (group_id, session_date, start_time, end_time, venue, status, subject, tutor_id, tutee_id) VALUES (?,?,?,?,?,?,?,?,?)");
+            foreach ($tutee_ids as $t_id) {
+                $t_id_int = (int)$t_id;
+                $stmt->bind_param("issssssii", $group_id, $date, $start, $end, $venue, $status, $subject, $tutor_id, $t_id_int);
+                $stmt->execute();
+            }
+            $stmt->close();
+            $message = "Session created successfully.";
+        }
     }
 }
 
@@ -304,6 +321,7 @@ while($r = $tur->fetch_assoc()){ $tutors_list[] = $r; }
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <title>Sessions | TutorBuddy Admin</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">

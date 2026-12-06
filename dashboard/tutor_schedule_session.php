@@ -138,49 +138,60 @@ if (isset($_POST['schedule'])) {
         $end   = date("H:i:s", strtotime($end));
     }
 
-    // Conflict checks — tutor + each tutee, plus invalid end times
+    // Conflict checks — sessions + pending requests for tutor and every tutee
     if (strtotime($end) <= strtotime($start)) {
-        die("⚠️ Invalid time range. End time must be after start time.");
-    }
-    if (tb_has_session_conflict($conn, $tutor_id, $date, $start, $end, 'tutor')) {
-        die("⚠️ Time conflict detected. You are already booked for this time.");
+        die("Invalid time range. End time must be after start time.");
     }
     foreach ($tutees as $tid) {
-        if (tb_has_session_conflict($conn, $tid, $date, $start, $end, 'tutee')) {
-            die("⚠️ One of the selected students already has a session in this time window.");
+        if (tb_has_booking_conflict($conn, $tutor_id, $tid, $date, $start, $end, 0, $request_id)) {
+            die("Time conflict detected. This window is already booked or has a pending request.");
         }
     }
 
-    $group_id = null;
-    if ($mode === 'group') {
-        $res = $conn->query("SELECT IFNULL(MAX(group_id), 0) FROM tutor_sessions");
-        $row = $res->fetch_row();
-        $group_id = (int)$row[0] + 1;
-    }
+    $conn->begin_transaction();
+    try {
+        $group_id = null;
+        if ($mode === 'group') {
+            $res = $conn->query("SELECT IFNULL(MAX(group_id), 0) FROM tutor_sessions");
+            $row = $res->fetch_row();
+            $group_id = (int)$row[0] + 1;
+        }
 
-    foreach ($tutees as $tid) {
-        $stmt = $conn->prepare("INSERT INTO tutor_sessions (tutor_id, tutee_id, subject, session_number, session_date, start_time, end_time, venue, status, group_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, NOW())");
-        $stmt->bind_param("iisissssi", $tutor_id, $tid, $subject, $session_numbers[$tid], $date, $start, $end, $venue, $group_id);
-        $stmt->execute();
-        $newSid = $stmt->insert_id;
-        $stmt->close();
-        tb_sheets_log_session('scheduled', array(
-            'session_id' => $newSid, 'group_id' => $group_id, 'tutor_id' => $tutor_id, 'tutee_id' => $tid,
-            'subject' => $subject, 'session_date' => $date, 'start_time' => $start, 'end_time' => $end,
-            'venue' => $venue, 'status' => 'scheduled'
-        ));
-    }
+        $created_by_tutee = array();
+        foreach ($tutees as $tid) {
+            $stmt = $conn->prepare("INSERT INTO tutor_sessions (tutor_id, tutee_id, subject, session_number, session_date, start_time, end_time, venue, status, group_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, NOW())");
+            $stmt->bind_param("iisissssi", $tutor_id, $tid, $subject, $session_numbers[$tid], $date, $start, $end, $venue, $group_id);
+            $stmt->execute();
+            $newSid = (int)$stmt->insert_id;
+            $stmt->close();
+            $created_by_tutee[$tid] = $newSid;
+            tb_sheets_log_session('scheduled', array(
+                'session_id' => $newSid, 'group_id' => $group_id, 'tutor_id' => $tutor_id, 'tutee_id' => $tid,
+                'subject' => $subject, 'session_date' => $date, 'start_time' => $start, 'end_time' => $end,
+                'venue' => $venue, 'status' => 'scheduled'
+            ));
+        }
 
-    // Update Requests Status
-    if ($mode === 'single' && $request_id > 0) {
-        $stmt = $conn->prepare("UPDATE tutor_requests SET status='scheduled', session_type='individual' WHERE request_id=?");
-        $stmt->bind_param("i", $request_id);
-        $stmt->execute(); $stmt->close();
-    } else if ($mode === 'group') {
-        // Safe to use Original Dates here because Group mode logic filters out flexible requests originally
-        $stmt = $conn->prepare("UPDATE tutor_requests SET status='scheduled', session_type='group' WHERE tutor_id=? AND subject=? AND preferred_date=? AND preferred_start=? AND preferred_end=?");
-        $stmt->bind_param("issss", $tutor_id, $subject, $date, $start, $end);
-        $stmt->execute(); $stmt->close();
+        // Link requests → sessions so every dashboard reads the same record
+        if ($mode === 'single' && $request_id > 0) {
+            $sid = reset($created_by_tutee);
+            $stmt = $conn->prepare("UPDATE tutor_requests SET status='scheduled', session_type='individual', session_id=? WHERE request_id=? AND tutor_id=?");
+            $stmt->bind_param("iii", $sid, $request_id, $tutor_id);
+            $stmt->execute();
+            $stmt->close();
+        } else if ($mode === 'group') {
+            foreach ($created_by_tutee as $tid => $sid) {
+                $stmt = $conn->prepare("UPDATE tutor_requests SET status='scheduled', session_type='group', session_id=? WHERE tutor_id=? AND tutee_id=? AND subject=? AND preferred_date=? AND preferred_start=? AND preferred_end=? AND status='pending'");
+                $stmt->bind_param("iiissss", $sid, $tutor_id, $tid, $subject, $date, $start, $end);
+                $stmt->execute();
+                $stmt->close();
+            }
+        }
+
+        $conn->commit();
+    } catch (Exception $e) {
+        $conn->rollback();
+        die("Could not schedule session. Please try again.");
     }
 
     header("Location: tutor_my_schedule.php?scheduled=1");
@@ -191,6 +202,7 @@ if (isset($_POST['schedule'])) {
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <title>Finalize Schedule | TutorBuddy</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">

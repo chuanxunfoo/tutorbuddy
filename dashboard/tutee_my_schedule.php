@@ -93,6 +93,7 @@ $stmt->close();
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Schedule | TutorBuddy</title>
@@ -393,7 +394,7 @@ $stmt->close();
                                     <?php elseif ($s['is_evaluated']): ?>
                                         <span class="evaluated"><i class="fa-solid fa-circle-check"></i> Reviewed</span>
                                     <?php else: ?>
-                                        <span style="color: var(--text-muted); font-weight: 600; opacity: 0.5;">â€”</span>
+                                        <span style="color: var(--text-muted); font-weight: 600; opacity: 0.5;">¡ª</span>
                                     <?php endif; ?>
                                 </td>
                             </tr>

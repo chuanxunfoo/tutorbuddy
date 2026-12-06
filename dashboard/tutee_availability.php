@@ -91,6 +91,7 @@ $times = array(
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Availability | TutorBuddy</title>
@@ -299,7 +300,7 @@ $times = array(
             <a href="?week=<?php echo $prevWeek->format('Y-m-d'); ?>" class="week-btn"><i class="fa-solid fa-chevron-left"></i> Previous Week</a>
             <div class="week-title">
                 <i class="fa-solid fa-calendar-day"></i>
-                <?php echo $weekStart->format('d M'); ?> â€“ <?php echo $weekEnd->format('d M Y'); ?>
+                <?php echo $weekStart->format('d M'); ?> ¨C <?php echo $weekEnd->format('d M Y'); ?>
                 <?php if($isPastWeek): ?><span style="color: #ef4444; font-size: 0.75rem; margin-left: 10px; background: #fee2e2; padding: 4px 10px; border-radius: 100px;">READ ONLY</span><?php endif; ?>
             </div>
             <a href="?week=<?php echo $nextWeek->format('Y-m-d'); ?>" class="week-btn">Next Week <i class="fa-solid fa-chevron-right"></i></a>

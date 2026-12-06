@@ -105,6 +105,7 @@ while ($r = $res->fetch_assoc()) {
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
 <meta charset="UTF-8">
 <title>Connect | TutorBuddy</title>
 

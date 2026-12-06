@@ -36,6 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
    INTELLIGENT REQUEST FETCHING
    Uses DATEDIFF to precisely match requests to their actual sessions, preserving history
 ========================= */
+// Statuses are synced in config/db.php via tb_sync_booking_statuses()
 $sql = "
     SELECT 
         tr.request_id, tr.tutee_id, tr.subject, tr.preferred_date, tr.preferred_start, tr.preferred_end, 
@@ -44,17 +45,21 @@ $sql = "
         ts.status AS session_status, ts.session_date, ts.start_time, ts.end_time
     FROM tutor_requests tr 
     LEFT JOIN users u ON tr.tutee_id = u.user_id 
-    LEFT JOIN tutor_sessions ts ON ts.session_id = (
-        SELECT session_id FROM tutor_sessions s
-        WHERE s.tutee_id = tr.tutee_id 
-          AND s.tutor_id = tr.tutor_id 
-          AND s.subject = tr.subject
-          AND tr.status != 'pending' -- Only look for a session if the request isn't pending anymore
-        ORDER BY ABS(DATEDIFF(s.session_date, tr.preferred_date)) ASC
-        LIMIT 1
+    LEFT JOIN tutor_sessions ts ON (
+        (tr.session_id IS NOT NULL AND ts.session_id = tr.session_id)
+        OR (
+            tr.session_id IS NULL
+            AND ts.tutor_id = tr.tutor_id
+            AND ts.tutee_id = tr.tutee_id
+            AND ts.subject = tr.subject
+            AND ts.session_date = tr.preferred_date
+            AND ts.start_time = tr.preferred_start
+            AND ts.end_time = tr.preferred_end
+            AND ts.status != 'cancelled'
+        )
     )
     WHERE tr.tutor_id = ? 
-    ORDER BY tr.preferred_date DESC, tr.preferred_start DESC
+    ORDER BY COALESCE(ts.session_date, tr.preferred_date) DESC, COALESCE(ts.start_time, tr.preferred_start) DESC
 ";
 
 $stmt = $conn->prepare($sql);
@@ -62,32 +67,19 @@ $stmt->bind_param("i", $tutor_id);
 $stmt->execute();
 $stmt->bind_result($rid, $tid, $sub, $pref_d, $pref_s, $pref_e, $c, $req_st, $name, $prog, $img, $sess_st, $sess_d, $sess_s, $sess_e);
 
-$now = date("Y-m-d H:i:s");
 $all_processed = array();
 
 while ($stmt->fetch()) {
-    
     if ($req_st === 'pending') {
-        // If it's a pending request, there is no session date yet, so strictly use the requested date
         $final_date = $pref_d;
         $final_start = $pref_s;
         $final_end = $pref_e;
         $true_status = 'pending';
     } else {
-        // If student was added to a session, use the actual session's time!
         $final_date = $sess_d ? $sess_d : $pref_d;
         $final_start = $sess_s ? $sess_s : $pref_s;
         $final_end = $sess_e ? $sess_e : $pref_e;
-        // Session status overrides request status
         $true_status = $sess_st ? $sess_st : $req_st;
-    }
-
-    // Auto-Expire / Auto-Complete based on current time
-    $req_end_datetime = $final_date . ' ' . $final_end;
-    if ($req_end_datetime < $now) {
-        if ($true_status !== 'rejected' && $true_status !== 'cancelled') {
-             $true_status = ($true_status === 'pending') ? 'expired' : 'completed';
-        }
     }
 
     $all_processed[] = array(
@@ -146,6 +138,7 @@ foreach ($all_processed as $r) {
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Requests | TutorBuddy</title>

@@ -33,6 +33,7 @@ $sessions = $stmt->get_result();
 <!DOCTYPE html>
 <html>
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
 <title>Session Log | TutorBuddy</title>
 <style>
 body { font-family: Arial; background:#f4f6f8; padding:20px; }

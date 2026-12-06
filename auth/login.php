@@ -79,137 +79,76 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['login'])) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login | TutorBuddy</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <title>Sign in | TutorBuddy</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="../assets/css/app.css">
     <style>
-        :root {
-            --primary: #2563eb;
-            --dark: #0f172a;
-            --bg: #f8fafc;
-            --text-main: #1e293b;
-            --text-muted: #64748b;
+        .tb-field .input-wrap { position: relative; }
+        .tb-field .input-wrap i.lead { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #8aa399; }
+        .tb-field .input-wrap input { padding-left: 2.5rem; padding-right: 2.6rem; }
+        .tb-field .eye {
+            position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+            border: 0; background: transparent; color: #8aa399; cursor: pointer;
         }
-
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: var(--bg);
-            background-image: 
-                radial-gradient(at 0% 0%, hsla(217, 100%, 95%, 1) 0, transparent 50%), 
-                radial-gradient(at 100% 100%, hsla(217, 100%, 90%, 1) 0, transparent 50%);
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            padding: 20px;
-        }
-
-        .login-card {
-            background: white;
-            padding: 40px;
-            border-radius: 24px;
-            width: 100%;
-            max-width: 400px;
-            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-            text-align: center;
-        }
-
-        .logo { font-size: 1.6rem; font-weight: 800; color: var(--dark); margin-bottom: 8px; letter-spacing: -1px; }
-        .logo span { color: var(--primary); }
-        .subtitle { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 35px; font-weight: 500; }
-
-        .alert { 
-            background: #fee2e2; color: #dc2626; padding: 12px; border-radius: 14px; 
-            font-size: 0.85rem; font-weight: 600; margin-bottom: 25px; text-align: left;
-            display: flex; align-items: center; gap: 10px; border: 1px solid #fecaca;
-        }
-
-        .form-group { margin-bottom: 22px; text-align: left; }
-        .form-group label { display: block; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px; letter-spacing: 0.5px; }
-
-        .input-wrapper { position: relative; display: flex; align-items: center; }
-        .input-wrapper i.field-icon { position: absolute; left: 16px; color: #94a3b8; font-size: 1rem; }
-        
-        input { 
-            width: 100%; padding: 13px 45px 13px 46px; border-radius: 14px; 
-            border: 1.5px solid #e2e8f0; font-family: inherit; font-size: 0.95rem; 
-            outline: none; transition: all 0.2s ease; background: #fcfdfe;
-        }
-        input:focus { border-color: var(--primary); background: #fff; box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1); }
-
-        .eye-btn {
-            position: absolute; right: 16px; background: none; border: none; 
-            color: #94a3b8; cursor: pointer; padding: 0; display: flex; 
-            align-items: center; justify-content: center; z-index: 10;
-        }
-        .eye-btn:hover { color: var(--primary); }
-
-        .btn-login { 
-            width: 100%; padding: 15px; background: var(--dark); color: white; 
-            border: none; border-radius: 14px; font-weight: 700; cursor: pointer; 
-            transition: all 0.2s; margin-top: 10px; font-size: 1rem;
-        }
-        .btn-login:hover { background: #000; transform: translateY(-1px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); }
-
-        .footer-text { margin-top: 30px; font-size: 0.85rem; color: var(--text-muted); font-weight: 500; }
-        .footer-text a { color: var(--primary); text-decoration: none; font-weight: 700; }
-        .footer-text a:hover { text-decoration: underline; }
+        .tb-auth-card .tb-btn-primary { width: 100%; margin-top: 0.35rem; }
     </style>
 </head>
 <body>
+<div class="tb-auth">
+    <aside class="tb-auth-visual">
+        <a class="tb-brand" href="../index.php">Tutor<span>Buddy</span></a>
+        <div>
+            <h2>Sign in and pick up where your schedule left off.</h2>
+            <p>Requests, sessions, and statuses stay synced for tutors, tutees, and admins.</p>
+        </div>
+        <p style="opacity:.7;font-size:.85rem;">Campus peer tutoring · conflict-safe booking</p>
+    </aside>
 
-<div class="login-card">
-    <div class="logo">Tutor<span>Buddy</span></div>
-    <p class="subtitle">Welcome back! Please login.</p>
+    <main class="tb-auth-panel">
+        <div class="tb-auth-card">
+            <h1>Welcome back</h1>
+            <p class="sub">Use your TutorBuddy email to continue.</p>
 
-    <?php if ($error): ?>
-        <div class="alert"><i class="fa-solid fa-circle-exclamation"></i> <?php echo $error; ?></div>
-    <?php endif; ?>
+            <?php if ($error): ?>
+                <div class="tb-alert"><i class="fa-solid fa-circle-exclamation"></i> <?php echo htmlspecialchars($error); ?></div>
+            <?php endif; ?>
 
-    <form method="POST" action="">
-        <div class="form-group">
-            <label>Email Address</label>
-            <div class="input-wrapper">
-                <i class="fa-solid fa-envelope field-icon"></i>
-                <input type="text" name="email" placeholder="name@imail.sunway.edu.my" required autocomplete="username">
+            <form method="POST" action="">
+                <div class="tb-field">
+                    <label for="email">Email</label>
+                    <div class="input-wrap">
+                        <i class="fa-solid fa-envelope lead"></i>
+                        <input id="email" type="text" name="email" placeholder="name@imail.sunway.edu.my" required autocomplete="username">
+                    </div>
+                </div>
+                <div class="tb-field">
+                    <label for="passwordField">Password</label>
+                    <div class="input-wrap">
+                        <i class="fa-solid fa-lock lead"></i>
+                        <input type="password" name="password" id="passwordField" placeholder="••••••••" required>
+                        <button type="button" id="togglePassword" class="eye" aria-label="Show password">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+                <button type="submit" name="login" class="tb-btn tb-btn-primary">Sign in</button>
+            </form>
+
+            <div class="tb-auth-links">
+                <a href="forgot_password.php">Forgot password?</a><br><br>
+                New here? <a href="register.php">Create an account</a>
             </div>
         </div>
-
-        <div class="form-group">
-            <label>Password</label>
-            <div class="input-wrapper">
-                <i class="fa-solid fa-lock field-icon"></i>
-                <input type="password" name="password" id="passwordField" placeholder="••••••••" required>
-                <button type="button" id="togglePassword" class="eye-btn">
-                    <i class="fa-solid fa-eye" id="eyeIcon"></i>
-                </button>
-            </div>
-        </div>
-
-        <button type="submit" name="login" class="btn-login">Sign In</button>
-    </form>
-
-    <div class="footer-text">
-        <a href="forgot_password.php" style="display: block; margin-bottom: 15px; font-weight: 600; font-size: 0.8rem;">Forgot your password?</a>
-        Don't have an account? <a href="register.php">Sign up</a>
-    </div>
+    </main>
 </div>
-
 <script>
-    const togglePassword = document.querySelector('#togglePassword');
-    const password = document.querySelector('#passwordField');
-
-    togglePassword.addEventListener('click', function () {
-        const type = password.getAttribute('type') === 'password' ? 'text' : 'password';
-        password.setAttribute('type', type);
-        
-        const icon = this.querySelector('i');
-        icon.classList.toggle('fa-eye');
-        icon.classList.toggle('fa-eye-slash');
+    document.getElementById('togglePassword').addEventListener('click', function () {
+        const field = document.getElementById('passwordField');
+        const show = field.getAttribute('type') === 'password';
+        field.setAttribute('type', show ? 'text' : 'password');
+        this.querySelector('i').classList.toggle('fa-eye');
+        this.querySelector('i').classList.toggle('fa-eye-slash');
     });
 </script>
-
 </body>
 </html>

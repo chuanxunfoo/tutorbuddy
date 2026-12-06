@@ -32,12 +32,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $start_sql = date('H:i:s', strtotime($start));
     $end_sql   = date('H:i:s', strtotime($end));
 
-    // Block invalid ranges (e.g. end 00:00) and existing bookings for either person
+    // Block invalid ranges and any overlapping session OR pending request
     $bad_range = (strtotime($end_sql) <= strtotime($start_sql));
-    $tutor_clash = tb_has_session_conflict($conn, ($role === 'tutor') ? $user_id : $other_id, $date, $start_sql, $end_sql, 'tutor');
-    $tutee_clash = tb_has_session_conflict($conn, ($role === 'tutee') ? $user_id : $other_id, $date, $start_sql, $end_sql, 'tutee');
+    $tutor_id_chk = ($role === 'tutor') ? $user_id : $other_id;
+    $tutee_id_chk = ($role === 'tutee') ? $user_id : $other_id;
+    $clash = $bad_range || tb_has_booking_conflict($conn, $tutor_id_chk, $tutee_id_chk, $date, $start_sql, $end_sql);
 
-    if ($bad_range || $tutor_clash || $tutee_clash) {
+    if ($clash) {
         $conflict_error = true;
     } elseif (isset($_POST['request_session']) && $role === 'tutee') {
         $stmt = $conn->prepare("INSERT IGNORE INTO tutor_requests (tutee_id, tutor_id, subject, preferred_date, preferred_start, preferred_end, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', NOW())");
@@ -204,7 +205,10 @@ if (!empty($profiles)){
             $dateObj = new DateTime($currentWeekStart);
             $dateObj->modify('+'.$dayIndex[$day].' days');
             $dateKey = $dateObj->format('Y-m-d');
-            foreach ($hourSlots as $hs) {
+            $tutor_for_slot = ($role === 'tutor') ? $user_id : (int)$uid;
+            $tutee_for_slot = ($role === 'tutee') ? $user_id : (int)$uid;
+            $openSlots = tb_filter_open_slots($conn, $tutor_for_slot, $tutee_for_slot, $dateKey, $hourSlots);
+            foreach ($openSlots as $hs) {
                 $profiles[$uid]['availability'][$day][$dateKey][] = $hs;
             }
         }
@@ -215,6 +219,7 @@ if (!empty($profiles)){
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Connect | TutorBuddy</title>

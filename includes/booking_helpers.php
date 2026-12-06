@@ -1,6 +1,7 @@
 <?php
 /**
- * Shared booking helpers: time math, overlap slots, conflict detection, subjects.
+ * Shared booking helpers: time math, overlap slots, conflict detection,
+ * status sync, and dashboard-consistent session counting.
  */
 
 function tb_normalize_time($t) {
@@ -39,7 +40,6 @@ function tb_parse_slot($slot) {
     $end = tb_normalize_time($parts[1]);
     $s = tb_time_to_minutes($start);
     $e = tb_time_to_minutes($end);
-    // Treat midnight end as invalid unless start was late evening — force next-day wrap guard
     if ($e <= $s) return null;
     return array($s, $e, $start, $end);
 }
@@ -81,7 +81,6 @@ function tb_generate_one_hour_slots($slots) {
 
 /**
  * Intersection of two users' day=>[slots] maps into 1-hour bookable overlaps.
- * $tutorSlots / $tuteeSlots: ['Monday' => ['14:00 - 14:30', ...], ...]
  */
 function tb_generate_overlapping_one_hour_slots($tutorSlots, $tuteeSlots) {
     $result = array();
@@ -117,7 +116,7 @@ function tb_has_session_conflict($conn, $user_id, $date, $start, $end, $as_role 
     $start = date('H:i:s', strtotime($start));
     $end = date('H:i:s', strtotime($end));
     if (strtotime($end) <= strtotime($start)) {
-        return true; // invalid range = treat as conflict
+        return true;
     }
 
     $col = ($as_role === 'tutee') ? 'tutee_id' : 'tutor_id';
@@ -136,6 +135,58 @@ function tb_has_session_conflict($conn, $user_id, $date, $start, $end, $as_role 
     return ((int)$count > 0);
 }
 
+/** Pending/accepted requests that overlap the same window for this user. */
+function tb_has_request_conflict($conn, $user_id, $date, $start, $end, $as_role = 'tutor', $exclude_request_id = 0) {
+    $start = date('H:i:s', strtotime($start));
+    $end = date('H:i:s', strtotime($end));
+    if (strtotime($end) <= strtotime($start)) {
+        return true;
+    }
+
+    $col = ($as_role === 'tutee') ? 'tutee_id' : 'tutor_id';
+    $sql = "SELECT COUNT(*) FROM tutor_requests
+            WHERE $col = ? AND preferred_date = ?
+              AND status IN ('pending','accepted')
+              AND preferred_start IS NOT NULL AND preferred_end IS NOT NULL
+              AND preferred_start <> '' AND preferred_end <> ''
+              AND (preferred_start < ? AND preferred_end > ?)";
+    if ($exclude_request_id > 0) {
+        $sql .= " AND request_id <> " . (int)$exclude_request_id;
+    }
+    $stmt = $conn->prepare($sql);
+    if (!$stmt) return false;
+    $stmt->bind_param("isss", $user_id, $date, $end, $start);
+    $stmt->execute();
+    $stmt->bind_result($count);
+    $stmt->fetch();
+    $stmt->close();
+    return ((int)$count > 0);
+}
+
+/** True if either sessions or pending requests clash for tutor and/or tutee. */
+function tb_has_booking_conflict($conn, $tutor_id, $tutee_id, $date, $start, $end, $exclude_session_id = 0, $exclude_request_id = 0) {
+    if (tb_has_session_conflict($conn, $tutor_id, $date, $start, $end, 'tutor', $exclude_session_id)) return true;
+    if ($tutee_id && tb_has_session_conflict($conn, $tutee_id, $date, $start, $end, 'tutee', $exclude_session_id)) return true;
+    if (tb_has_request_conflict($conn, $tutor_id, $date, $start, $end, 'tutor', $exclude_request_id)) return true;
+    if ($tutee_id && tb_has_request_conflict($conn, $tutee_id, $date, $start, $end, 'tutee', $exclude_request_id)) return true;
+    return false;
+}
+
+/** Remove hour slots that already conflict with sessions or pending requests. */
+function tb_filter_open_slots($conn, $tutor_id, $tutee_id, $date, $hourSlots) {
+    $open = array();
+    foreach ((array)$hourSlots as $hs) {
+        $parsed = tb_parse_slot($hs);
+        if (!$parsed) continue;
+        $start = $parsed[2] . ':00';
+        $end = $parsed[3] . ':00';
+        if (!tb_has_booking_conflict($conn, $tutor_id, $tutee_id, $date, $start, $end)) {
+            $open[] = $hs;
+        }
+    }
+    return $open;
+}
+
 function tb_tutor_subjects($conn, $tutor_user_id) {
     $subjects = array();
     $stmt = $conn->prepare("SELECT subject FROM tutor_subjects WHERE tutor_id=? ORDER BY subject");
@@ -147,7 +198,6 @@ function tb_tutor_subjects($conn, $tutor_user_id) {
     }
     $stmt->close();
 
-    // Fallback: comma list in tutor_details if tutor_subjects empty
     if (empty($subjects)) {
         $d = $conn->prepare("SELECT subjects FROM tutor_details WHERE user_id=? LIMIT 1");
         $d->bind_param("i", $tutor_user_id);
@@ -162,6 +212,41 @@ function tb_tutor_subjects($conn, $tutor_user_id) {
         $d->close();
     }
     return $subjects;
+}
+
+function tb_tutee_subjects($conn, $tutee_user_id) {
+    $subjects = array();
+    $d = $conn->prepare("SELECT subjects FROM tutee_details WHERE user_id=? LIMIT 1");
+    if (!$d) return $subjects;
+    $d->bind_param("i", $tutee_user_id);
+    $d->execute();
+    $d->bind_result($raw);
+    if ($d->fetch() && $raw) {
+        foreach (explode(',', $raw) as $s) {
+            $s = trim($s);
+            if ($s !== '') $subjects[] = $s;
+        }
+    }
+    $d->close();
+    return $subjects;
+}
+
+function tb_intersect_subjects($a, $b) {
+    $norm = function ($list) {
+        $out = array();
+        foreach ((array)$list as $s) {
+            $k = strtolower(trim($s));
+            if ($k !== '') $out[$k] = trim($s);
+        }
+        return $out;
+    };
+    $aa = $norm($a);
+    $bb = $norm($b);
+    $keys = array_intersect(array_keys($aa), array_keys($bb));
+    $result = array();
+    foreach ($keys as $k) $result[] = $aa[$k];
+    sort($result);
+    return $result;
 }
 
 function tb_sync_tutor_subjects($conn, $tutor_user_id, $subjectsCsv) {
@@ -222,4 +307,97 @@ function tb_normalize_request_status($status) {
     if ($status === '' || $status === null) return 'pending';
     $allowed = array('pending', 'scheduled', 'rejected', 'accepted', 'cancelled', 'completed', 'expired');
     return in_array($status, $allowed, true) ? $status : 'pending';
+}
+
+/** Ensure schema columns needed for sync exist (safe to call often). */
+function tb_ensure_booking_schema($conn) {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+
+    $col = @$conn->query("SHOW COLUMNS FROM tutor_requests LIKE 'session_id'");
+    if ($col && $col->num_rows === 0) {
+        @$conn->query("ALTER TABLE tutor_requests ADD COLUMN session_id INT NULL DEFAULT NULL AFTER status");
+        @$conn->query("ALTER TABLE tutor_requests ADD INDEX idx_tr_session (session_id)");
+    }
+    @$conn->query("UPDATE tutor_requests SET status='pending' WHERE status='' OR status IS NULL");
+}
+
+/**
+ * Central status sync so every dashboard sees the same truth.
+ * - scheduled sessions past end+30min → completed (and linked requests)
+ * - pending requests past preferred end → expired
+ */
+function tb_sync_booking_statuses($conn) {
+    static $ran = false;
+    if ($ran) return;
+    $ran = true;
+
+    tb_ensure_booking_schema($conn);
+
+    $now = date('Y-m-d H:i:s');
+    $cutoff = date('Y-m-d H:i:s', strtotime($now . ' -30 minutes'));
+
+    // Complete past scheduled sessions
+    @$conn->query("UPDATE tutor_sessions
+        SET status='completed'
+        WHERE status='scheduled'
+          AND TIMESTAMP(session_date, end_time) <= '" . $conn->real_escape_string($cutoff) . "'");
+
+    // Mirror completed onto linked requests
+    @$conn->query("UPDATE tutor_requests tr
+        INNER JOIN tutor_sessions ts ON tr.session_id = ts.session_id
+        SET tr.status='completed'
+        WHERE ts.status='completed' AND tr.status IN ('scheduled','accepted')");
+
+    // Fallback link by exact preferred window when session_id missing
+    @$conn->query("UPDATE tutor_requests tr
+        INNER JOIN tutor_sessions ts
+          ON ts.tutor_id = tr.tutor_id
+         AND ts.tutee_id = tr.tutee_id
+         AND ts.subject = tr.subject
+         AND ts.session_date = tr.preferred_date
+         AND ts.start_time = tr.preferred_start
+         AND ts.end_time = tr.preferred_end
+        SET tr.session_id = ts.session_id, tr.status = IF(ts.status='completed','completed','scheduled')
+        WHERE tr.session_id IS NULL
+          AND tr.status IN ('scheduled','accepted','pending')
+          AND ts.status IN ('scheduled','completed')");
+
+    // Expire overdue pending requests that never got scheduled
+    @$conn->query("UPDATE tutor_requests
+        SET status='expired'
+        WHERE status='pending'
+          AND preferred_date IS NOT NULL AND preferred_date <> ''
+          AND preferred_end IS NOT NULL AND preferred_end <> ''
+          AND TIMESTAMP(preferred_date, preferred_end) < '" . $conn->real_escape_string($now) . "'");
+}
+
+/**
+ * Consistent session counting for dashboards.
+ * Tutor: group sessions count once (DISTINCT IFNULL(group_id, session_id))
+ * Tutee: each of their session rows (they only have one row per group)
+ * Admin: same as tutor-style unique events when $mode='events', else raw rows
+ */
+function tb_count_sessions($conn, $role, $user_id, $conditionSql) {
+    $user_id = (int)$user_id;
+    if ($role === 'tutor') {
+        $sql = "SELECT COUNT(DISTINCT IFNULL(group_id, session_id)) AS total
+                FROM tutor_sessions WHERE tutor_id = $user_id $conditionSql";
+    } elseif ($role === 'tutee') {
+        $sql = "SELECT COUNT(*) AS total FROM tutor_sessions WHERE tutee_id = $user_id $conditionSql";
+    } else {
+        $sql = "SELECT COUNT(DISTINCT IFNULL(group_id, session_id)) AS total
+                FROM tutor_sessions WHERE 1=1 $conditionSql";
+    }
+    $res = $conn->query($sql);
+    if ($res && $row = $res->fetch_assoc()) return (int)$row['total'];
+    return 0;
+}
+
+function tb_app_url($path = '') {
+    $base = rtrim((string)(function_exists('tb_env') ? tb_env('APP_URL', '') : ''), '/');
+    if ($base === '') return $path;
+    if ($path === '' || $path === '/') return $base;
+    return $base . '/' . ltrim($path, '/');
 }

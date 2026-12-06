@@ -18,6 +18,7 @@ $stmt->close();
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <title>Certificate - <?php echo $full_name; ?></title>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Pacifico&family=Inter:wght@400;700&display=swap" rel="stylesheet">

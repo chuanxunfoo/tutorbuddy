@@ -34,6 +34,7 @@ if (isset($_POST['add'])) {
 <!DOCTYPE html>
 <html>
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
 <title>Add Session</title>
 <style>
 body { font-family: Arial; background:#f4f6f8; }

@@ -236,6 +236,7 @@ foreach ($results as $r) {
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <title>Academic Reports | TutorBuddy Admin</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -631,7 +632,7 @@ foreach ($results as $r) {
                     <div class="stat-val" id="statSelected" style="color: #1d4ed8;">0</div>
                 </div>
                 <div class="stat-box green">
-                    <div class="stat-title" style="color: #166534;">Passing Rate (â‰¥ D)</div>
+                    <div class="stat-title" style="color: #166534;">Passing Rate (¡Ý D)</div>
                     <div class="stat-val" id="statPass" style="color: #15803d;">0%</div>
                 </div>
                 <div class="stat-box amber">

@@ -27,5 +27,6 @@ if ($conn->connect_error) {
 
 $conn->set_charset('utf8mb4');
 
-// Soft-migrate blank request statuses so old data stays usable
-@$conn->query("UPDATE tutor_requests SET status='pending' WHERE status='' OR status IS NULL");
+require_once __DIR__ . '/../includes/booking_helpers.php';
+tb_ensure_booking_schema($conn);
+tb_sync_booking_statuses($conn);

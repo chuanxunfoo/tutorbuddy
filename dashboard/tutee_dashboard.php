@@ -35,14 +35,10 @@ $subStmt->close();
 
 $profileImg = !empty($profile_image) ? "../uploads/profile/" . $profile_image . '?t=' . time() : "../assets/default_profile.png";
 
-// 3. Helper for counts (Using PHP's strict timezone date)
-function countSessions($conn, $tutee_id, $condition) {
-    $res = $conn->query("SELECT COUNT(DISTINCT session_id) AS total FROM tutor_sessions WHERE tutee_id = $tutee_id $condition");
-    return ($res && $row = $res->fetch_assoc()) ? $row['total'] : 0;
-}
-$upcoming_count  = countSessions($conn, $tutee_id, "AND status='scheduled' AND session_date >= '$malaysia_today'");
-$today_count     = countSessions($conn, $tutee_id, "AND status='scheduled' AND session_date = '$malaysia_today'");
-$completed_count = countSessions($conn, $tutee_id, "AND status='completed'");
+// 3. Shared counts — same status source as tutor/admin dashboards
+$upcoming_count  = tb_count_sessions($conn, 'tutee', $tutee_id, "AND status='scheduled' AND session_date >= '$malaysia_today'");
+$today_count     = tb_count_sessions($conn, 'tutee', $tutee_id, "AND status='scheduled' AND session_date = '$malaysia_today'");
+$completed_count = tb_count_sessions($conn, 'tutee', $tutee_id, "AND status='completed'");
 
 // 4. Fetch Sessions (Using PHP's strict timezone date)
 $sessions = array();
@@ -78,6 +74,7 @@ $stmt->close();
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tutee Dashboard | TutorBuddy</title>

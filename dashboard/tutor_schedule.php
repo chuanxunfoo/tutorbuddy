@@ -47,6 +47,7 @@ if (isset($_POST['save_schedule'])) {
 <!DOCTYPE html>
 <html>
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
 <title>Tutoring Schedule | TutorBuddy</title>
 <style>
 body { font-family: Arial; background: #f4f6f8; }

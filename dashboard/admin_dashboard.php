@@ -32,16 +32,10 @@ if ($res) {
     }
 }
 
-// Fetch Session Stats
-$completed_sessions = 0; 
-$upcoming_sessions = 0;
-$res2 = $conn->query("SELECT status, COUNT(*) as cnt FROM tutor_sessions GROUP BY status");
-if ($res2) {
-    while ($row = $res2->fetch_assoc()) {
-        if ($row['status'] == 'completed') $completed_sessions += $row['cnt'];
-        if ($row['status'] == 'scheduled') $upcoming_sessions += $row['cnt'];
-    }
-}
+// Session stats — unique events (group sessions count once), same as tutor dashboard
+$completed_sessions = tb_count_sessions($conn, 'admin', 0, "AND status='completed'");
+$upcoming_sessions  = tb_count_sessions($conn, 'admin', 0, "AND status='scheduled'");
+
 
 // Fetch Recent Registrations (Last 5)
 $recent_users = array();
@@ -55,6 +49,7 @@ if ($res3) {
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="stylesheet" href="../assets/css/app.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Dashboard | TutorBuddy</title>
