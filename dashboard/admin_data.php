@@ -27,7 +27,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['push_snapshot'])) {
             $message_type = 'err';
             $hint = !empty($probe['error']) ? $probe['error'] : ('HTTP ' . $probe['http']);
             if (strpos($hint, '404') !== false) {
-                $message = 'Webhook URL not found (404). Deploy a new Web App in Apps Script, copy the fresh /exec link, and update SHEETS_WEBHOOK_URL in Railway.';
+                $message = 'Webhook URL not found (404). Deploy a new Web App and paste the fresh /exec link into Railway.';
+            } elseif (strpos($hint, '405') !== false || stripos($hint, 'Wrong URL') !== false || stripos($hint, 'googleusercontent') !== false) {
+                $message = 'Wrong webhook URL. Do not copy the browser address after opening the link. In Apps Script use Deploy → Manage deployments → copy the URL that ends with /exec, then update SHEETS_WEBHOOK_URL in Railway.';
             } else {
                 $message = 'Google webhook failed: ' . $hint;
             }

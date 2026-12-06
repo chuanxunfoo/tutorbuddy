@@ -12,6 +12,55 @@ function tb_sheets_enabled() {
     return in_array($flag, array('1', 'true', 'yes', 'on'), true) && $url !== '';
 }
 
+function tb_sheets_normalize_webhook_url($url) {
+    $url = trim((string)$url);
+    // Browser address bar after opening the app becomes googleusercontent /echo — that only allows GET
+    if ($url === '') return '';
+    if (stripos($url, 'googleusercontent.com') !== false || stripos($url, '/macros/echo') !== false) {
+        return '';
+    }
+    // Must be the Deploy URL ending in /exec
+    if (!preg_match('#^https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec/?$#', $url)) {
+        // still allow if it contains /exec somewhere valid
+        if (stripos($url, 'script.google.com/macros/s/') === false || stripos($url, '/exec') === false) {
+            return $url; // let request fail with clearer message below
+        }
+    }
+    return rtrim($url, '/');
+}
+
+function tb_sheets_curl_post($url, $json) {
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'POST');
+    // text/plain is more reliable with Apps Script postData.contents
+    curl_setopt($ch, CURLOPT_HTTPHEADER, array('Content-Type: text/plain;charset=utf-8'));
+    curl_setopt($ch, CURLOPT_POSTFIELDS, $json);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_HEADER, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 45);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 12);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+    $raw = curl_exec($ch);
+    $errno = curl_errno($ch);
+    $err = curl_error($ch);
+    $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $headerSize = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    curl_close($ch);
+
+    $headers = ($raw !== false && $headerSize > 0) ? substr($raw, 0, $headerSize) : '';
+    $body = ($raw !== false && $headerSize > 0) ? substr($raw, $headerSize) : (is_string($raw) ? $raw : '');
+
+    // Manually follow one redirect while keeping POST (Apps Script often 302s)
+    if ($errno === 0 && $http >= 300 && $http < 400 && preg_match('/^Location:\s*(.+)$/mi', $headers, $m)) {
+        $redirect = trim($m[1]);
+        return tb_sheets_curl_post($redirect, $json);
+    }
+
+    return array($errno, $err, $http, $body);
+}
+
 function tb_sheets_request($payload) {
     $result = array('ok' => false, 'http' => 0, 'body' => '', 'error' => '');
     if (!tb_sheets_enabled()) {
@@ -19,7 +68,18 @@ function tb_sheets_request($payload) {
         return $result;
     }
 
-    $url = trim((string)tb_env('SHEETS_WEBHOOK_URL', ''));
+    $rawUrl = trim((string)tb_env('SHEETS_WEBHOOK_URL', ''));
+    if (stripos($rawUrl, 'googleusercontent.com') !== false || stripos($rawUrl, '/macros/echo') !== false) {
+        $result['error'] = 'Wrong URL type. Use the Deploy → Web app URL ending in /exec (not the browser googleusercontent.com link).';
+        return $result;
+    }
+
+    $url = tb_sheets_normalize_webhook_url($rawUrl);
+    if ($url === '' || stripos($url, '/exec') === false) {
+        $result['error'] = 'SHEETS_WEBHOOK_URL must look like https://script.google.com/macros/s/…/exec';
+        return $result;
+    }
+
     $json = json_encode($payload);
     if ($json === false) {
         $result['error'] = 'JSON encode failed';
@@ -31,26 +91,15 @@ function tb_sheets_request($payload) {
         return $result;
     }
 
-    $ch = curl_init($url);
-    curl_setopt($ch, CURLOPT_POST, true);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, array('Content-Type: application/json'));
-    curl_setopt($ch, CURLOPT_POSTFIELDS, $json);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 45);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 12);
-    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-    curl_setopt($ch, CURLOPT_POSTREDIR, defined('CURL_REDIR_POST_ALL') ? CURL_REDIR_POST_ALL : 7);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-    $body = curl_exec($ch);
-    $errno = curl_errno($ch);
-    $err = curl_error($ch);
-    $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
+    list($errno, $err, $http, $body) = tb_sheets_curl_post($url, $json);
     $result['http'] = $http;
     $result['body'] = is_string($body) ? $body : '';
     if ($errno !== 0) {
         $result['error'] = $err !== '' ? $err : ('cURL error ' . $errno);
+        return $result;
+    }
+    if ($http === 405) {
+        $result['error'] = 'HTTP 405 — usually the browser googleusercontent URL was saved. Put the /exec Deploy URL in Railway instead.';
         return $result;
     }
     if ($http < 200 || $http >= 300) {
