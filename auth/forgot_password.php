@@ -7,36 +7,43 @@ $success = "";
 
 if (isset($_POST['reset_password'])) {
     $email = isset($_POST['email']) ? trim($_POST['email']) : '';
+    $phone_in = isset($_POST['phone']) ? preg_replace('/\D+/', '', $_POST['phone']) : '';
     $new_password = isset($_POST['new_password']) ? $_POST['new_password'] : '';
     $confirm_password = isset($_POST['confirm_password']) ? $_POST['confirm_password'] : '';
 
     if ($new_password !== $confirm_password) {
         $error = "Passwords do not match.";
+    } elseif (strlen($new_password) < 8) {
+        $error = "Password must be at least 8 characters.";
     } else {
-        // Check if email exists
-        $stmt = $conn->prepare("SELECT user_id FROM users WHERE email = ? LIMIT 1");
+        // Student accounts only: must match registered email AND phone. Admin resets are done by admin.
+        $stmt = $conn->prepare("SELECT user_id, role, phone FROM users WHERE email = ? LIMIT 1");
         $stmt->bind_param("s", $email);
         $stmt->execute();
-        $stmt->store_result();
+        $stmt->bind_result($reset_uid, $reset_role, $reset_phone);
+        $found = $stmt->fetch();
+        $stmt->close();
 
-        if ($stmt->num_rows > 0) {
-            $stmt->close();
-            
-            // Update password directly using MD5
-            $hashed = md5($new_password);
-            $update = $conn->prepare("UPDATE users SET password = ? WHERE email = ?");
-            $update->bind_param("ss", $hashed, $email);
-            
+        $phone_db = preg_replace('/\D+/', '', (string)($found ? $reset_phone : ''));
+        $verified = $found
+            && $reset_role !== 'admin'
+            && $phone_db !== ''
+            && $phone_in !== ''
+            && hash_equals($phone_db, $phone_in);
+
+        if ($verified) {
+            $hashed = tb_password_hash($new_password);
+            $update = $conn->prepare("UPDATE users SET password = ? WHERE user_id = ?");
+            $update->bind_param("si", $hashed, $reset_uid);
             if ($update->execute()) {
                 header("Location: login.php?reset=success");
                 exit();
-            } else {
-                $error = "Failed to update password. Try again.";
             }
+            $error = "Failed to update password. Try again.";
             $update->close();
         } else {
-            $error = "No account found with that email address.";
-            $stmt->close();
+            // Same message for every failure so emails cannot be probed
+            $error = "Could not verify those details. Check your email and registered phone number, or ask your lecturer/admin.";
         }
     }
 }
@@ -141,8 +148,8 @@ if (isset($_POST['reset_password'])) {
         <div class="icon-circle">
             <i class="fa-solid fa-shield-halved"></i>
         </div>
-        <h1>Direct Password Reset</h1>
-        <p>Update your credentials instantly.</p>
+        <h1>Reset Password</h1>
+        <p>Confirm your email and registered phone number to set a new password.</p>
 
         <?php if ($error): ?>
             <div class="alert"><i class="fa-solid fa-circle-exclamation"></i> <?php echo $error; ?></div>
@@ -154,6 +161,14 @@ if (isset($_POST['reset_password'])) {
                 <div class="input-wrapper">
                     <i class="fa-solid fa-envelope field-icon"></i>
                     <input type="email" name="email" placeholder="name@imail.sunway.edu.my" required>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Registered Phone Number</label>
+                <div class="input-wrapper">
+                    <i class="fa-solid fa-phone field-icon"></i>
+                    <input type="tel" name="phone" placeholder="Phone used at registration" required>
                 </div>
             </div>
 

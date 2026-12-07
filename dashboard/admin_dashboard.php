@@ -327,6 +327,10 @@ if ($res3) {
                             <span style="margin-left:auto; background:var(--primary); color:white; padding:4px 12px; border-radius:100px; font-size:0.75rem; font-weight: 800;"><?php echo $pending_users; ?> New</span>
                         <?php endif; ?>
                     </a>
+                    <a href="admin_account.php" class="action-btn">
+                        <i class="fa-solid fa-shield-halved"></i>
+                        Security &amp; Database Backup
+                    </a>
                     <a href="admin_availability.php" class="action-btn">
                         <i class="fa-solid fa-clock"></i>
                         Browse Weekly Availability

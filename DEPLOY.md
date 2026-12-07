@@ -88,3 +88,12 @@ SHEETS_SYNC_ENABLED=true
 ```
 
 Bookings and registrations then append rows automatically. Share the Sheet only with campus admins.
+
+## Long-term / pilot checklist
+
+1. **Billing**: keep Railway on a paid plan (trial credit ends and services stop).
+2. **Profile photos**: Railway service -> Settings -> Volumes -> add a volume (any mount path, e.g. `/data`). The app auto-detects `RAILWAY_VOLUME_MOUNT_PATH` and stores photos there so they survive redeploys.
+3. **Backups**: Admin -> Security & backup -> Download backup (.sql) weekly. The Google Sheet is a second copy.
+4. **Passwords**: new/changed passwords use bcrypt; old MD5 accounts upgrade automatically at next login.
+5. **Secrets**: rotate the MySQL password in Railway if it was ever shared, and change the admin password in Admin -> Security & backup.
+6. **Ownership**: give a lecturer/college account access to Railway, GitHub, and the Google Sheet.

@@ -28,6 +28,7 @@ if ($conn->connect_error) {
 $conn->set_charset('utf8mb4');
 
 require_once __DIR__ . '/../includes/booking_helpers.php';
+require_once __DIR__ . '/../includes/security_helpers.php';
 tb_bootstrap_schema_if_needed($conn);
 tb_ensure_booking_schema($conn);
 tb_sync_booking_statuses($conn);

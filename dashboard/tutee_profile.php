@@ -13,22 +13,19 @@ $user_id = (int)$_SESSION['user_id'];
    UPDATE PROFILE IMAGE
 ========================= */
 $uploadDir = "../uploads/profile/";
-if (!is_dir($uploadDir)) mkdir($uploadDir, 0777, true);
+$photo_error = '';
 
 if (isset($_POST['upload_photo']) && isset($_FILES['profile_image'])) {
-    if ($_FILES['profile_image']['error'] === 0) {
-        $ext = pathinfo($_FILES['profile_image']['name'], PATHINFO_EXTENSION);
-        $newName = "tutee_" . $user_id . "_" . time() . "." . $ext;
-        $path = $uploadDir . $newName;
-        if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $path)) {
-            $stmt = $conn->prepare("UPDATE users SET profile_image=? WHERE user_id=?");
-            $stmt->bind_param("si", $newName, $user_id);
-            $stmt->execute();
-            $stmt->close();
-            header("Location: tutee_profile.php?success=photo");
-            exit();
-        }
+    list($okUp, $upResult) = tb_save_profile_upload($_FILES['profile_image'], 'tutee', $user_id, $uploadDir);
+    if ($okUp) {
+        $stmt = $conn->prepare("UPDATE users SET profile_image=? WHERE user_id=?");
+        $stmt->bind_param("si", $upResult, $user_id);
+        $stmt->execute();
+        $stmt->close();
+        header("Location: tutee_profile.php?success=photo");
+        exit();
     }
+    $photo_error = $upResult;
 }
 
 /* =========================
@@ -373,7 +370,12 @@ $profileImg = $profile_image ? "../uploads/profile/".$profile_image : "../assets
 </head>
 <body>
 
-<?php if(isset($_GET['success'])): ?>
+<?php if (!empty($photo_error)): ?>
+    <div class="alert-toast" id="autoAlert" style="background:#b91c1c;">
+        <i class="fa-solid fa-circle-exclamation"></i>
+        <span><?php echo htmlspecialchars($photo_error); ?></span>
+    </div>
+<?php elseif(isset($_GET['success'])): ?>
     <div class="alert-toast" id="autoAlert">
         <i class="fa-solid fa-circle-check"></i>
         <span><?php

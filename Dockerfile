@@ -8,7 +8,8 @@ RUN docker-php-ext-install mysqli pdo pdo_mysql \
 COPY . /var/www/html/
 
 COPY docker/start.sh /usr/local/bin/start-tutorbuddy.sh
-RUN chmod +x /usr/local/bin/start-tutorbuddy.sh \
+RUN sed -i 's/\r$//' /usr/local/bin/start-tutorbuddy.sh \
+ && chmod +x /usr/local/bin/start-tutorbuddy.sh \
  && chown -R www-data:www-data /var/www/html \
  && find /var/www/html -type d -exec chmod 755 {} \; \
  && find /var/www/html -type f -exec chmod 644 {} \; \

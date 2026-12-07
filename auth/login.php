@@ -13,7 +13,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['login'])) {
         $error = "Please fill in all fields.";
     } else {
         try {
-            $hashed_password = md5($password);
             $stmt = $conn->prepare("SELECT user_id, full_name, role, password, is_approved FROM users WHERE email = ? LIMIT 1");
             if (!$stmt) {
                 tb_bootstrap_schema_if_needed($conn);
@@ -29,8 +28,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['login'])) {
             $stmt->bind_result($db_id, $db_name, $db_role, $db_pass, $db_is_approved);
 
             if ($stmt->fetch()) {
-                if ($hashed_password === $db_pass) {
+                if (tb_password_verify($password, $db_pass)) {
                     $stmt->close();
+                    tb_password_upgrade_if_needed($conn, $db_id, $password, $db_pass);
+                    session_regenerate_id(true);
                     $_SESSION['user_id'] = $db_id;
                     $_SESSION['full_name'] = $db_name;
                     $_SESSION['role'] = $db_role;

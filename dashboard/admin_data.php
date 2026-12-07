@@ -233,6 +233,7 @@ $tabs = array(
         <?php endif; ?>
         <div class="actions">
           <a class="tb-btn tb-btn-soft" href="admin_results.php">Exam analytics</a>
+          <a class="tb-btn tb-btn-soft" href="admin_account.php">Security &amp; backup</a>
           <a class="tb-btn tb-btn-soft" href="admin_dashboard.php">Dashboard</a>
         </div>
       </section>

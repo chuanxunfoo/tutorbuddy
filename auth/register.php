@@ -49,7 +49,7 @@ if (isset($_POST['submit'])) {
                 $check->close();
             } else {
                 $check->close();
-                $hashed = md5($password);
+                $hashed = tb_password_hash($password);
 
                 $stmt = $conn->prepare("INSERT INTO users (full_name, gender, email, phone, program, semester, role, password, is_approved) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)");
                 $stmt->bind_param("ssssssss", $name, $gender, $email, $phone, $program, $semester, $role, $hashed);
