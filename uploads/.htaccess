@@ -1,9 +1,8 @@
-# Uploaded files must never execute as code
+# Never execute uploaded scripts
+<FilesMatch "\.(?i:php|phtml|php3|php4|php5|phar|cgi|pl)$">
+  Require all denied
+</FilesMatch>
 <IfModule mod_php.c>
   php_flag engine off
 </IfModule>
-<IfModule mod_php8.c>
-  php_flag engine off
-</IfModule>
 Options -ExecCGI -Indexes
-RemoveHandler .php .phtml .php3 .php4 .php5 .phps
